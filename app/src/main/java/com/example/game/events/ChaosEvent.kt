@@ -1,5 +1,7 @@
 package com.example.game.events
 
+import com.example.game.model.BoardTransformType
+import com.example.game.model.ChaosAbilityType
 import com.example.game.model.SeatColor
 import com.squareup.moshi.JsonClass
 
@@ -14,7 +16,10 @@ enum class ChaosEventType(
     DOUBLE_DICE("Double Dice", "2X DICE"),
     REVERSE("Reverse Polarity", "REVERSE"),
     LUCKY_SEVEN("Lucky Seven", "7 STEPS"),
-    METEOR_SHOWER("Meteor Shower", "METEOR")
+    METEOR_SHOWER("Meteor Shower", "METEOR"),
+    BOARD_TRANSFORM("Board Shift", "TRANSFORM"),
+    GRANT_ABILITY("Ability Drop", "ABILITY"),
+    SLOW_CURSE("Gravity Curse", "CURSE")
 }
 
 @JsonClass(generateAdapter = true)
@@ -28,5 +33,7 @@ data class PendingChaosEvent(
     val secondaryTokenId: Int? = null,
     val targetTrackIndex: Int? = null,
     val targetProgress: Int? = null,
-    val meteorTrackIndices: List<Int> = emptyList()
+    val meteorTrackIndices: List<Int> = emptyList(),
+    val transformType: BoardTransformType? = null,
+    val grantedAbility: ChaosAbilityType? = null
 )

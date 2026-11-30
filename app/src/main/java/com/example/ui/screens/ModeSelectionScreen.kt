@@ -56,7 +56,9 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun ModeSelectionScreen(
     onBack: () -> Unit,
-    onSelectMode: (GameMode) -> Unit
+    onSelectMode: (GameMode) -> Unit,
+    onOpenSpecialModes: () -> Unit = {},
+    onOpenChaosLab: () -> Unit = {}
 ) {
     ArcadeBackground(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -69,7 +71,7 @@ fun ModeSelectionScreen(
             Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ScreenTopBar(
                     title = "Game Modes",
-                    subtitle = "Five distinct ways to rule the board",
+                    subtitle = "Core Arcade Modes • Special Worlds • Chaos Lab",
                     onBack = onBack,
                     backIcon = Icons.AutoMirrored.Filled.ArrowBack
                 )
@@ -81,7 +83,33 @@ fun ModeSelectionScreen(
                         .testTag("mode_list"),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(GameMode.entries) { mode ->
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            NeonGradientButton(
+                                text = "SPECIAL WORLDS (8)",
+                                icon = Icons.Filled.Bolt,
+                                colors = listOf(NeonPurple, ElectricBlue),
+                                onClick = onOpenSpecialModes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("modes_special_worlds_button")
+                            )
+                            NeonGradientButton(
+                                text = "CHAOS LAB",
+                                icon = Icons.Filled.Casino,
+                                colors = listOf(NeonPink, ArcadeOrange),
+                                onClick = onOpenChaosLab,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("modes_chaos_lab_button")
+                            )
+                        }
+                    }
+
+                    items(GameMode.coreModes) { mode ->
                         ModeCard(
                             mode = mode,
                             onPlay = { onSelectMode(mode) }
@@ -175,4 +203,5 @@ private fun modeVisuals(mode: GameMode): Triple<Color, Color, ImageVector> = whe
     GameMode.SPEED -> Triple(LimeGreen, Color(0xFF00B46E), Icons.Filled.FlashOn)
     GameMode.TREASURE_HUNT -> Triple(GoldCoin, ArcadeOrange, Icons.Filled.Paid)
     GameMode.TEAM_BATTLE -> Triple(NeonPurple, ElectricBlue, Icons.Filled.Groups)
+    else -> Triple(ElectricBlue, NeonPurple, Icons.Filled.Bolt)
 }

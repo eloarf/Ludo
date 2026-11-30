@@ -44,8 +44,10 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val prefs by homeViewModel.preferences.collectAsStateWithLifecycle()
-                LaunchedEffect(prefs.soundEnabled, prefs.musicEnabled) {
+                LaunchedEffect(prefs.soundEnabled, prefs.musicEnabled, prefs.sfxVolume, prefs.musicVolume) {
                     appContainer.soundManager.soundEnabled = prefs.soundEnabled
+                    appContainer.soundManager.sfxVolume = prefs.sfxVolume
+                    appContainer.soundManager.musicVolume = prefs.musicVolume
                     appContainer.soundManager.musicEnabled = prefs.musicEnabled
                 }
 

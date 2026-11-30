@@ -38,6 +38,11 @@ data class BoardSpec(
             portalTrackIndices = emptyList(),
             boostTrackIndices = setOf(2, 9, 16, 23)
         )
+
+        val LUDO_RUSH = STANDARD.copy(
+            tokensPerPlayer = 2,
+            boostTrackIndices = setOf(5, 18, 31, 44)
+        )
     }
 }
 
@@ -62,5 +67,12 @@ data class TreasureTile(
 @JsonClass(generateAdapter = true)
 data class MeteorTile(
     val trackIndex: Int,
+    val turnsRemaining: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class TransformedTile(
+    val trackIndex: Int,
+    val type: BoardTransformType,
     val turnsRemaining: Int
 )

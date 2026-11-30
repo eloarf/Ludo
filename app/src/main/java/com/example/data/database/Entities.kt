@@ -14,7 +14,15 @@ data class PlayerProfileEntity(
     val currentWinStreak: Int = 0,
     val bestWinStreak: Int = 0,
     val totalCaptures: Int = 0,
-    val totalCoinsCollected: Int = 0
+    val totalCoinsCollected: Int = 0,
+    val totalTokensHome: Int = 0,
+    val totalDurationSeconds: Int = 0,
+    val aiEasyPlayed: Int = 0,
+    val aiEasyWins: Int = 0,
+    val aiMediumPlayed: Int = 0,
+    val aiMediumWins: Int = 0,
+    val aiHardPlayed: Int = 0,
+    val aiHardWins: Int = 0
 )
 
 @Entity(tableName = "match_history")

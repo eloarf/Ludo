@@ -14,8 +14,12 @@ data class TokenState(
     val id: Int,
     val owner: SeatColor,
     val progress: Int = -1, // -1 = BASE, 0..maxTrackSteps = TRACK, maxTrackSteps+1..finishStep-1 = HOME_STRETCH, finishStep = FINISHED
-    val hasShield: Boolean = false
+    val shieldHitsRemaining: Int = 0
 ) {
+    val hasShield: Boolean get() = shieldHitsRemaining > 0
+
+    fun withShield(hits: Int = 1): TokenState = copy(shieldHitsRemaining = hits.coerceAtLeast(0))
+
     fun zone(spec: BoardSpec): TokenZone = when {
         progress < 0 -> TokenZone.BASE
         progress <= spec.maxTrackSteps -> TokenZone.TRACK

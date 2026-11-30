@@ -30,7 +30,7 @@ enum class PlayerType {
 enum class AIDifficulty(val label: String, val description: String) {
     EASY("Easy", "Casual & unpredictable"),
     MEDIUM("Medium", "Tactical & alert"),
-    HARD("Hard", "Ruthless strategist")
+    HARD("Strategic", "Calculates risk, threats & modifiers")
 }
 
 @JsonClass(generateAdapter = true)
@@ -55,7 +55,13 @@ data class PlayerState(
     val skipNextTurn: Boolean = false,
     val reverseNextTurn: Boolean = false,
     val doubleDiceNextTurn: Boolean = false,
-    val consecutiveSixes: Int = 0
+    val consecutiveSixes: Int = 0,
+    val livesRemaining: Int = 3,
+    val isEliminated: Boolean = false,
+    val heldAbility: ChaosAbilityType? = null,
+    val abilityCooldownTurns: Int = 0,
+    val bonusDashSteps: Int = 0,
+    val slowCurseTurns: Int = 0
 ) {
     val isAI: Boolean get() = type == PlayerType.AI
 }

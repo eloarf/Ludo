@@ -11,7 +11,7 @@ class TreasureRules : ClassicRules() {
         val coinWinner = state.players.firstOrNull { it.coins >= state.rulesConfig.treasureTargetCoins }
         if (coinWinner != null) {
             return WinResult(
-                winnerSeat = coinWinner.seat,
+                seat = coinWinner.seat,
                 winnerTeamId = null,
                 reason = "${coinWinner.name} reached ${coinWinner.coins} coins!"
             )

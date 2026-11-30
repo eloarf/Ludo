@@ -44,10 +44,23 @@ class GameRepository(private val dao: LudoDao) {
         dao.upsertProfile(current.copy(displayName = trimmed))
     }
 
-    /**
-     * Records a completed match idempotently by matchId so XP, stats, and achievements
-     * can never be awarded twice for the same finished match.
-     */
+    suspend fun unlockFraoleSecretAchievement(): Boolean {
+        val profile = ensureProfileInitialized()
+        val rowId = dao.insertAchievementIgnore(
+            AchievementRecordEntity(
+                achievementId = AchievementId.FRAOLE_HUNTER.id,
+                unlockedAtMillis = System.currentTimeMillis()
+            )
+        )
+        if (rowId > 0L) {
+            val updatedXp = profile.xp + AchievementId.FRAOLE_HUNTER.xpReward
+            val updatedLevel = XPManager.levelForXp(updatedXp)
+            dao.upsertProfile(profile.copy(xp = updatedXp, level = updatedLevel))
+            return true
+        }
+        return false
+    }
+
     suspend fun recordCompletedMatch(
         finalState: GameState,
         durationSeconds: Int
@@ -67,6 +80,7 @@ class GameRepository(private val dao: LudoDao) {
         val winner = finalState.players.firstOrNull { it.seat == winnerSeat } ?: finalState.currentPlayer
 
         val humanPlayers = finalState.players.filter { it.type == PlayerType.HUMAN }
+        val aiPlayers = finalState.players.filter { it.type == PlayerType.AI }
         val humanWon = if (finalState.winnerTeamId != null) {
             humanPlayers.any { it.teamId == finalState.winnerTeamId }
         } else {
@@ -76,7 +90,7 @@ class GameRepository(private val dao: LudoDao) {
         val humanCaptures = humanPlayers.sumOf { it.capturesMade }
         val humanFinished = humanPlayers.sumOf { it.tokensFinished }
         val humanCoins = humanPlayers.sumOf { it.coins }
-        val hadHardAi = finalState.players.any { it.type == PlayerType.AI && it.aiDifficulty == AIDifficulty.HARD }
+        val hadHardAi = aiPlayers.any { it.aiDifficulty == AIDifficulty.HARD }
 
         val matchXp = XPManager.calculateMatchXp(
             mode = finalState.mode,
@@ -92,6 +106,13 @@ class GameRepository(private val dao: LudoDao) {
         val newTotalWins = profile.totalWins + if (humanWon) 1 else 0
         val newTotalCaptures = profile.totalCaptures + humanCaptures
         val newTotalCoins = profile.totalCoinsCollected + humanCoins
+        val newTotalTokensHome = profile.totalTokensHome + humanFinished
+        val newTotalDuration = profile.totalDurationSeconds + durationSeconds.coerceAtLeast(1)
+
+        // Track human performance against AI difficulty levels present in this match
+        val hasEasyAi = aiPlayers.any { it.aiDifficulty == AIDifficulty.EASY }
+        val hasMedAi = aiPlayers.any { it.aiDifficulty == AIDifficulty.MEDIUM }
+        val hasHardAiOnly = aiPlayers.any { it.aiDifficulty == AIDifficulty.HARD }
 
         val alreadyUnlocked = dao.getUnlockedAchievementIds().toSet()
         val earnedAchievements = AchievementManager.evaluateUnlockedAchievements(
@@ -132,7 +153,15 @@ class GameRepository(private val dao: LudoDao) {
                 currentWinStreak = newStreak,
                 bestWinStreak = newBestStreak,
                 totalCaptures = newTotalCaptures,
-                totalCoinsCollected = newTotalCoins
+                totalCoinsCollected = newTotalCoins,
+                totalTokensHome = newTotalTokensHome,
+                totalDurationSeconds = newTotalDuration,
+                aiEasyPlayed = profile.aiEasyPlayed + if (humanPlayers.isNotEmpty() && hasEasyAi) 1 else 0,
+                aiEasyWins = profile.aiEasyWins + if (humanWon && hasEasyAi) 1 else 0,
+                aiMediumPlayed = profile.aiMediumPlayed + if (humanPlayers.isNotEmpty() && hasMedAi) 1 else 0,
+                aiMediumWins = profile.aiMediumWins + if (humanWon && hasMedAi) 1 else 0,
+                aiHardPlayed = profile.aiHardPlayed + if (humanPlayers.isNotEmpty() && hasHardAiOnly) 1 else 0,
+                aiHardWins = profile.aiHardWins + if (humanWon && hasHardAiOnly) 1 else 0
             )
         )
 

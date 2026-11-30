@@ -16,12 +16,14 @@ import com.example.game.model.PlayerType
 import com.example.game.model.RulesConfig
 import com.example.game.model.SeatColor
 import com.example.ui.screens.AchievementsScreen
+import com.example.ui.screens.ChaosLabScreen
 import com.example.ui.screens.CustomizationScreen
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ModeSelectionScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SetupScreen
+import com.example.ui.screens.SpecialModesScreen
 import com.example.ui.screens.StatisticsScreen
 import com.example.viewmodel.GameViewModel
 import com.example.viewmodel.HomeViewModel
@@ -30,6 +32,8 @@ import com.example.viewmodel.StatisticsViewModel
 object Routes {
     const val HOME = "home"
     const val MODES = "modes"
+    const val SPECIAL_MODES = "special_modes"
+    const val CHAOS_LAB = "chaos_lab"
     const val SETUP = "setup/{mode}"
     const val GAME = "game"
     const val STATS = "stats"
@@ -90,6 +94,14 @@ fun AppNavigation(
                     soundManager.play(SoundEffect.BUTTON_TAP)
                     navController.navigate(Routes.MODES)
                 },
+                onOpenSpecialModes = {
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    navController.navigate(Routes.SPECIAL_MODES)
+                },
+                onOpenChaosLab = {
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    navController.navigate(Routes.CHAOS_LAB)
+                },
                 onOpenStats = {
                     soundManager.play(SoundEffect.BUTTON_TAP)
                     navController.navigate(Routes.STATS)
@@ -115,6 +127,43 @@ fun AppNavigation(
                 onSelectMode = { mode ->
                     soundManager.play(SoundEffect.BUTTON_TAP)
                     navController.navigate(Routes.setupFor(mode))
+                },
+                onOpenSpecialModes = {
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    navController.navigate(Routes.SPECIAL_MODES)
+                },
+                onOpenChaosLab = {
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    navController.navigate(Routes.CHAOS_LAB)
+                }
+            )
+        }
+
+        composable(Routes.SPECIAL_MODES) {
+            SpecialModesScreen(
+                onBack = { navController.popBackStack() },
+                onSelectSpecialMode = { mode ->
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    navController.navigate(Routes.setupFor(mode))
+                }
+            )
+        }
+
+        composable(Routes.CHAOS_LAB) {
+            ChaosLabScreen(
+                preferences = preferences,
+                playerDisplayName = profile.displayName,
+                onSelectPreset = { homeViewModel.selectChaosPreset(it) },
+                onSavePreset = { name, cfg, existingId -> homeViewModel.saveChaosPreset(name, cfg, existingId) },
+                onDeletePreset = { homeViewModel.deleteChaosPreset(it) },
+                onImportCode = { code, name -> homeViewModel.importChaosCode(code, name) },
+                onBack = { navController.popBackStack() },
+                onLaunchChaosMatch = { configs, rules ->
+                    soundManager.play(SoundEffect.BUTTON_TAP)
+                    gameViewModel.startNewMatch(GameMode.CHAOS, configs, rules)
+                    navController.navigate(Routes.GAME) {
+                        popUpTo(Routes.HOME)
+                    }
                 }
             )
         }
@@ -143,6 +192,10 @@ fun AppNavigation(
         composable(Routes.GAME) {
             val state by gameViewModel.gameState.collectAsStateWithLifecycle()
             val isRolling by gameViewModel.isDiceRolling.collectAsStateWithLifecycle()
+            val rollingTarget by gameViewModel.rollingTarget.collectAsStateWithLifecycle()
+            val diceRollNonce by gameViewModel.diceRollNonce.collectAsStateWithLifecycle()
+            val diceLandNonce by gameViewModel.diceLandNonce.collectAsStateWithLifecycle()
+            val rushSeconds by gameViewModel.rushSecondsRemaining.collectAsStateWithLifecycle()
             val isPaused by gameViewModel.isPaused.collectAsStateWithLifecycle()
             val elapsed by gameViewModel.elapsedSeconds.collectAsStateWithLifecycle()
             val toast by gameViewModel.bannerToast.collectAsStateWithLifecycle()
@@ -156,8 +209,20 @@ fun AppNavigation(
                 elapsedSeconds = elapsed,
                 bannerToast = toast,
                 rewardSummary = rewards,
+                rollingTarget = rollingTarget,
+                diceRollNonce = diceRollNonce,
+                diceLandNonce = diceLandNonce,
+                rushSecondsRemaining = rushSeconds,
                 onRollDice = { gameViewModel.onHumanRollDice() },
-                onTokenTap = { owner, tid -> gameViewModel.onHumanTokenTap(owner, tid) },
+                onTokenTap = { owner, tid, exactMove ->
+                    gameViewModel.onHumanTokenTap(owner, tid, exactMove)
+                },
+                onUseAbility = { ownTok, oppSeat, oppTok ->
+                    gameViewModel.onHumanUseAbility(ownTok, oppSeat, oppTok)
+                },
+                onUseSpecialAbility = { tokId ->
+                    gameViewModel.onHumanUseSpecialAbility(tokId)
+                },
                 onConfirmChaosEvent = { gameViewModel.onConfirmChaosEvent() },
                 onUndoMove = { gameViewModel.onUndoMove() },
                 onTogglePause = { paused -> gameViewModel.setPaused(paused) },

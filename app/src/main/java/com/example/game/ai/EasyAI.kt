@@ -21,4 +21,7 @@ class EasyAI(private val random: Random = Random.Default) : AIPlayer {
             .filter { !it.isInBase() && !it.isFinished(spec) }
         return candidates.randomOrNull(random)?.id
     }
+
+    override fun chooseAbilityUse(state: GameState): AbilityDecision? = null
+    override fun chooseSpecialAbilityUse(state: GameState): SpecialAbilityDecision? = null
 }

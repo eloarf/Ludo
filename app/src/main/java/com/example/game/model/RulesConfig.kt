@@ -3,9 +3,9 @@ package com.example.game.model
 import com.squareup.moshi.JsonClass
 
 enum class ChaosFrequency(val label: String, val turnsBetweenEvents: Int) {
-    LOW("Low", 4),
-    MEDIUM("Medium", 3),
-    HIGH("High", 2)
+    LOW("Every 4 turns", 4),
+    MEDIUM("Every 3 turns", 3),
+    HIGH("Every 2 turns", 2)
 }
 
 enum class TreasureWinCondition(val label: String) {
@@ -27,11 +27,21 @@ data class RulesConfig(
     val extraRollOnFinish: Boolean = true,
     val safeSquaresEnabled: Boolean = true,
     val allowUndoInClassic: Boolean = false,
-    val chaosFrequency: ChaosFrequency = ChaosFrequency.MEDIUM,
+    val chaosFrequency: ChaosFrequency = ChaosFrequency.HIGH,
+    val chaosLab: ChaosLabConfig = ChaosLabConfig.fraolesDefault(),
     val speedBonusMovement: Boolean = true,
     val speedFastRelease: Boolean = true,
     val treasureTargetCoins: Int = 150,
     val treasureCaptureBounty: Boolean = true,
     val treasureWinCondition: TreasureWinCondition = TreasureWinCondition.COINS_OR_HOME,
-    val teamWinCondition: TeamWinCondition = TeamWinCondition.BOTH_FINISH
+    val teamWinCondition: TeamWinCondition = TeamWinCondition.BOTH_FINISH,
+    val territoryTargetScore: Int = 25,
+    val rushTurnSeconds: Int = 12,
+    val rushSuddenDeathEnabled: Boolean = true,
+    val seatElements: List<ElementType> = listOf(
+        ElementType.FIRE,
+        ElementType.WATER,
+        ElementType.EARTH,
+        ElementType.LIGHTNING
+    )
 )

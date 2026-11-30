@@ -26,7 +26,7 @@ class TeamRules : ClassicRules() {
                 }?.seat ?: members.first().seat
                 val teamLabel = if (teamId == 0) "Team Neon (Pink & Green)" else "Team Cyber (Blue & Orange)"
                 return WinResult(
-                    winnerSeat = leadSeat,
+                    seat = leadSeat,
                     winnerTeamId = teamId,
                     reason = "$teamLabel claimed team victory!"
                 )

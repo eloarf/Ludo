@@ -19,9 +19,16 @@ class HardAI : AIPlayer {
             .filter { !it.isInBase() && !it.isFinished(spec) }
         if (candidates.isEmpty()) return null
 
-        // Prefer a token that can finish within remaining lucky seven steps, otherwise furthest safe token
         val rem = state.luckySevenRemaining
         val canFinish = candidates.filter { spec.finishStep - it.progress <= rem }.maxByOrNull { it.progress }
         return (canFinish ?: candidates.maxByOrNull { it.progress })?.id
+    }
+
+    override fun chooseAbilityUse(state: GameState): AbilityDecision? {
+        return MoveEvaluator.chooseStrategicChaosAbility(state)
+    }
+
+    override fun chooseSpecialAbilityUse(state: GameState): SpecialAbilityDecision? {
+        return MoveEvaluator.chooseStrategicSpecialAbility(state)
     }
 }

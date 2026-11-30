@@ -8,7 +8,6 @@ class MediumAI(private val random: Random = Random.Default) : AIPlayer {
     override fun chooseMove(state: GameState): LegalMove? {
         val legal = state.legalMoves
         if (legal.isEmpty()) return null
-        // Score moves tactically with slight tie-breaking jitter
         return legal.maxByOrNull { move ->
             MoveEvaluator.scoreMove(state, move, deepLookahead = false) + random.nextDouble(0.0, 6.0)
         }
@@ -19,5 +18,13 @@ class MediumAI(private val random: Random = Random.Default) : AIPlayer {
         val candidates = state.tokensFor(state.currentPlayer.seat)
             .filter { !it.isInBase() && !it.isFinished(spec) }
         return candidates.maxByOrNull { it.progress }?.id
+    }
+
+    override fun chooseAbilityUse(state: GameState): AbilityDecision? {
+        return if (random.nextFloat() < 0.6f) MoveEvaluator.chooseStrategicChaosAbility(state) else null
+    }
+
+    override fun chooseSpecialAbilityUse(state: GameState): SpecialAbilityDecision? {
+        return if (random.nextFloat() < 0.6f) MoveEvaluator.chooseStrategicSpecialAbility(state) else null
     }
 }

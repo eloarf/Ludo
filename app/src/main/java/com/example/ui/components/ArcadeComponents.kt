@@ -1,8 +1,20 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +31,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Castle
+import androidx.compose.material.icons.filled.Crown
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.TheaterComedy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -25,36 +46,134 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.preferences.AnimationIntensity
+import com.example.game.model.AppBackgroundStyle
+import com.example.game.model.PlayerAvatar
+import com.example.game.model.ProfileFrame
+import com.example.game.model.VictoryEffectStyle
 import com.example.ui.theme.ArcadeCardBorder
 import com.example.ui.theme.ArcadeNavy
 import com.example.ui.theme.ArcadeNavyDeep
+import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.ArcadeSurface
 import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.CandyLavender
+import com.example.ui.theme.CandyMint
+import com.example.ui.theme.CandyRose
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.GoldCoin
+import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarmCream
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun ArcadeBackground(
     modifier: Modifier = Modifier,
+    style: AppBackgroundStyle = AppBackgroundStyle.MIDNIGHT_NEON,
+    animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
     content: @Composable () -> Unit
 ) {
-    Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                colors = listOf(ArcadeNavyDeep, ArcadeNavy, Color(0xFF101634))
-            )
+    val (bgColors, orb1, orb2) = when (style) {
+        AppBackgroundStyle.MIDNIGHT_NEON -> Triple(
+            listOf(ArcadeNavyDeep, ArcadeNavy, Color(0xFF131842)),
+            NeonPink,
+            ElectricBlue
         )
+        AppBackgroundStyle.CANDY_CREAM -> Triple(
+            listOf(Color(0xFF28193D), Color(0xFF3A2457), Color(0xFF2B2E52)),
+            CandyRose,
+            CandyMint
+        )
+        AppBackgroundStyle.DEEP_GALAXY -> Triple(
+            listOf(Color(0xFF040512), Color(0xFF0C0E2E), Color(0xFF1E1145)),
+            NeonPurple,
+            ElectricBlue
+        )
+        AppBackgroundStyle.ROYAL_SLATE -> Triple(
+            listOf(Color(0xFF12121A), Color(0xFF1D1E2E), Color(0xFF292438)),
+            GoldCoin,
+            ArcadeOrange
+        )
+    }
+
+    val animateOrbs = animationIntensity != AnimationIntensity.MINIMAL
+    val infinite = rememberInfiniteTransition(label = "bg_orbs")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "orb_phase"
+    )
+
+    Box(
+        modifier = modifier.background(Brush.verticalGradient(colors = bgColors))
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val t = if (animateOrbs) phase else 0.7f
+            val w = size.width
+            val h = size.height
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb1.copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(w * (0.2f + 0.08f * cos(t)), h * (0.18f + 0.05f * sin(t))),
+                    radius = w * 0.65f
+                ),
+                radius = w * 0.65f,
+                center = Offset(w * (0.2f + 0.08f * cos(t)), h * (0.18f + 0.05f * sin(t)))
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb2.copy(alpha = 0.18f), Color.Transparent),
+                    center = Offset(w * (0.82f - 0.08f * sin(t)), h * (0.76f + 0.06f * cos(t))),
+                    radius = w * 0.7f
+                ),
+                radius = w * 0.7f,
+                center = Offset(w * (0.82f - 0.08f * sin(t)), h * (0.76f + 0.06f * cos(t)))
+            )
+
+            // Subtle geometric arcade grid dots
+            val step = w / 7f
+            for (gx in 1..6) {
+                for (gy in 1..10) {
+                    val px = gx * step
+                    val py = gy * step
+                    if (py < h) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.045f),
+                            radius = 2.2f,
+                            center = Offset(px, py)
+                        )
+                    }
+                }
+            }
+        }
         content()
     }
 }
@@ -67,20 +186,29 @@ fun ArcadeCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 0.97f else 1f,
+        animationSpec = spring(stiffness = 500f),
+        label = "card_press"
+    )
+
     val cardModifier = if (onClick != null) {
         modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .scale(scale)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     } else {
         modifier
     }
 
     Surface(
         modifier = cardModifier,
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
-        border = BorderStroke(1.2.dp, borderColor),
-        tonalElevation = 4.dp
+        shape = RoundedCornerShape(22.dp),
+        color = containerColor.copy(alpha = 0.92f),
+        border = BorderStroke(1.3.dp, borderColor),
+        shadowElevation = 6.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -98,11 +226,22 @@ fun NeonGradientButton(
     colors: List<Color> = listOf(NeonPink, NeonPurple),
     enabled: Boolean = true
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = 550f),
+        label = "btn_press"
+    )
+
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 52.dp),
-        shape = RoundedCornerShape(16.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .scale(scale)
+            .defaultMinSize(minHeight = 54.dp),
+        shape = RoundedCornerShape(18.dp),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -112,11 +251,11 @@ fun NeonGradientButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 52.dp)
+                .defaultMinSize(minHeight = 54.dp)
                 .background(
                     brush = if (enabled) Brush.horizontalGradient(colors)
                     else Brush.horizontalGradient(listOf(ArcadeSurfaceElevated, ArcadeSurfaceElevated)),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(18.dp)
                 )
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
@@ -130,7 +269,7 @@ fun NeonGradientButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (enabled) TextPrimary else TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                 }
@@ -155,7 +294,7 @@ fun ArcadePillBadge(
         modifier = modifier,
         shape = CircleShape,
         color = color.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.7f))
+        border = BorderStroke(1.dp, color.copy(alpha = 0.75f))
     ) {
         Text(
             text = text,
@@ -189,7 +328,7 @@ fun ScreenTopBar(
                     .clickable(onClick = onBack),
                 shape = CircleShape,
                 color = ArcadeSurfaceElevated,
-                border = BorderStroke(1.dp, ArcadeCardBorder)
+                border = BorderStroke(1.2.dp, ArcadeCardBorder)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -219,6 +358,221 @@ fun ScreenTopBar(
         }
         if (trailing != null) {
             trailing()
+        }
+    }
+}
+
+@Composable
+fun PlayerAvatarBadge(
+    avatar: PlayerAvatar,
+    frame: ProfileFrame,
+    level: Int,
+    size: Dp = 54.dp,
+    modifier: Modifier = Modifier
+) {
+    val infinite = rememberInfiniteTransition(label = "frame_spin")
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4500, easing = LinearEasing)),
+        label = "frame_rot"
+    )
+
+    val (avatarIcon, avatarBg) = when (avatar) {
+        PlayerAvatar.CYBER_ACE -> Icons.Filled.Bolt to listOf(NeonPink, NeonPurple)
+        PlayerAvatar.CANDY_SPARK -> Icons.Filled.AutoAwesome to listOf(CandyRose, CandyMint)
+        PlayerAvatar.ASTRO_NOVA -> Icons.Filled.RocketLaunch to listOf(ElectricBlue, NeonPurple)
+        PlayerAvatar.ROYAL_KNIGHT -> Icons.Filled.Castle to listOf(ArcadeOrange, GoldCoin)
+        PlayerAvatar.CHAOS_JOKER -> Icons.Filled.TheaterComedy to listOf(NeonPink, LimeGreen)
+        PlayerAvatar.FRAOLE_CROWN -> Icons.Filled.Stars to listOf(GoldCoin, NeonPink)
+    }
+
+    val frameBrush = when (frame) {
+        ProfileFrame.NONE -> Brush.linearGradient(listOf(ArcadeCardBorder, ArcadeCardBorder))
+        ProfileFrame.NEON_PULSE -> Brush.sweepGradient(listOf(NeonPink, ElectricBlue, NeonPurple, NeonPink))
+        ProfileFrame.CANDY_SWIRL -> Brush.sweepGradient(listOf(CandyRose, CandyMint, CandyLavender, CandyRose))
+        ProfileFrame.GALAXY_ORBIT -> Brush.sweepGradient(listOf(ElectricBlue, NeonPurple, GoldCoin, ElectricBlue))
+        ProfileFrame.CHAMPION_GOLD -> Brush.sweepGradient(listOf(GoldCoin, WarmCream, ArcadeOrange, GoldCoin))
+    }
+
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .rotate(if (frame == ProfileFrame.NONE) 0f else spin)
+                .clip(CircleShape)
+                .background(frameBrush)
+        )
+        Box(
+            modifier = Modifier
+                .size(size - 6.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(avatarBg)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = avatarIcon,
+                contentDescription = avatar.title,
+                tint = TextPrimary,
+                modifier = Modifier.size(size * 0.5f)
+            )
+        }
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(20.dp),
+            shape = CircleShape,
+            color = ArcadeNavyDeep,
+            border = BorderStroke(1.dp, GoldCoin)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = "$level",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GoldCoin,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FraoleStudioPlaque(
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onTap),
+        shape = RoundedCornerShape(14.dp),
+        color = ArcadeSurfaceElevated.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, NeonPink.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Stars,
+                contentDescription = null,
+                tint = GoldCoin,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "DESIGNED & DEVELOPED BY FRAOLE",
+                style = MaterialTheme.typography.labelSmall,
+                color = WarmCream,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun VictoryFireworksOverlay(
+    style: VictoryEffectStyle,
+    animationIntensity: AnimationIntensity,
+    modifier: Modifier = Modifier
+) {
+    if (animationIntensity == AnimationIntensity.MINIMAL) return
+
+    val infinite = rememberInfiniteTransition(label = "victory_fx")
+    val progress by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+        label = "fx_prog"
+    )
+
+    val palette = when (style) {
+        VictoryEffectStyle.NEON_FIREWORKS -> listOf(NeonPink, ElectricBlue, LimeGreen, NeonPurple)
+        VictoryEffectStyle.CANDY_CONFETTI -> listOf(CandyRose, CandyMint, CandyLavender, WarmCream)
+        VictoryEffectStyle.GALAXY_SUPERNOVA -> listOf(ElectricBlue, NeonPurple, GoldCoin, Color.White)
+        VictoryEffectStyle.GOLD_SHOWER -> listOf(GoldCoin, ArcadeOrange, WarmCream, GoldCoin)
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+
+        // Falling confetti ribbons
+        val count = if (animationIntensity == AnimationIntensity.FULL) 34 else 16
+        for (i in 0 until count) {
+            val seedX = ((i * 73 + 19) % 100) / 100f
+            val speed = 0.7f + ((i * 29) % 10) / 15f
+            val y = ((progress * speed + (i * 0.13f)) % 1f) * h
+            val x = w * seedX + sin(progress * 6.28f + i) * 18f
+            val col = palette[i % palette.size]
+            drawCircle(
+                color = col.copy(alpha = 0.85f),
+                radius = 5f + (i % 4) * 1.5f,
+                center = Offset(x, y)
+            )
+        }
+
+        // Expanding firework rings
+        val bursts = listOf(Offset(w * 0.25f, h * 0.22f), Offset(w * 0.75f, h * 0.28f))
+        bursts.forEachIndexed { bIdx, center ->
+            val phase = (progress + bIdx * 0.5f) % 1f
+            val radius = phase * (w * 0.24f)
+            val alpha = (1f - phase).coerceIn(0f, 1f)
+            val color = palette[bIdx % palette.size]
+            for (ray in 0 until 10) {
+                val angle = (2.0 * PI * ray) / 10.0
+                val pt = Offset(
+                    center.x + (radius * cos(angle)).toFloat(),
+                    center.y + (radius * sin(angle)).toFloat()
+                )
+                drawCircle(color = color.copy(alpha = alpha), radius = 4.5f, center = pt)
+            }
+        }
+    }
+}
+
+@Composable
+fun GameplayParticleBurstOverlay(
+    burstTriggerId: Long?,
+    accentColor: Color,
+    onBurstFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (burstTriggerId == null) return
+
+    val animProgress = remember(burstTriggerId) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(burstTriggerId) {
+        animProgress.snapTo(0f)
+        animProgress.animateTo(1f, animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing))
+        onBurstFinished()
+    }
+
+    val p = animProgress.value
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val maxR = size.minDimension * 0.36f
+        val alpha = (1f - p).coerceIn(0f, 1f)
+
+        drawCircle(
+            color = accentColor.copy(alpha = alpha * 0.55f),
+            radius = maxR * p,
+            center = Offset(cx, cy),
+            style = Stroke(width = 6f * (1f - p * 0.6f))
+        )
+
+        for (i in 0 until 16) {
+            val angle = (2.0 * PI * i) / 16.0
+            val dist = maxR * (0.25f + p * 0.9f)
+            val pt = Offset(cx + (dist * cos(angle)).toFloat(), cy + (dist * sin(angle)).toFloat())
+            val dotColor = if (i % 2 == 0) accentColor else GoldCoin
+            drawCircle(
+                color = dotColor.copy(alpha = alpha),
+                radius = 7f * (1f - p * 0.5f),
+                center = pt
+            )
         }
     }
 }

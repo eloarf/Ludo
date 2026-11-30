@@ -41,6 +41,14 @@ object XPManager {
             GameMode.SPEED -> 15
             GameMode.TREASURE_HUNT -> 25
             GameMode.TEAM_BATTLE -> 30
+            GameMode.GLITCH_WORLD -> 35
+            GameMode.ELEMENTAL_WAR -> 35
+            GameMode.COSMIC_CHAOS -> 35
+            GameMode.KING_OF_THE_BOARD -> 40
+            GameMode.ABSOLUTE_MADNESS -> 45
+            GameMode.HAUNTED_LUDO -> 35
+            GameMode.LUDO_RUSH -> 25
+            GameMode.DREAM_LOGIC -> 40
         }
         val captureBonus = capturesMade * 15
         val finishBonus = tokensFinished * 10

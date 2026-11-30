@@ -1,16 +1,21 @@
 package com.example.game.engine
 
 import com.example.game.events.EventManager
+import com.example.game.model.ChaosAbilityType
 import com.example.game.model.DiceRollResult
+import com.example.game.model.ElementType
 import com.example.game.model.GameMode
 import com.example.game.model.PlayerConfig
 import com.example.game.model.PlayerState
 import com.example.game.model.RulesConfig
 import com.example.game.model.SeatColor
+import com.example.game.model.SpecialModeCompatibility
 import com.example.game.model.TokenState
 import com.example.game.model.TreasureKind
 import com.example.game.model.TreasureTile
+import com.example.game.rules.ModeRules
 import com.example.game.rules.RulesFactory
+import com.example.game.special.SpecialModeEngine
 import java.util.UUID
 import kotlin.random.Random
 
@@ -25,6 +30,7 @@ class GameEngine(
         matchId: String = UUID.randomUUID().toString(),
         startedAtMillis: Long = System.currentTimeMillis()
     ): GameState {
+        val sanitizedConfig = SpecialModeCompatibility.sanitizeConfig(mode, rulesConfig)
         val rules = RulesFactory.forMode(mode)
         val spec = rules.boardSpec
 
@@ -37,12 +43,18 @@ class GameEngine(
                     name = cfg?.name ?: seat.defaultName,
                     type = cfg?.type ?: if (idx == 0) com.example.game.model.PlayerType.HUMAN else com.example.game.model.PlayerType.AI,
                     aiDifficulty = cfg?.aiDifficulty ?: com.example.game.model.AIDifficulty.MEDIUM,
-                    teamId = if (idx % 2 == 0) 0 else 1 // Pink+Green (Team 0) vs Blue+Orange (Team 1)
+                    teamId = if (idx % 2 == 0) 0 else 1
                 )
             }
         } else {
             playerConfigs
         }
+
+        val isChaosLike = mode == GameMode.CHAOS || mode == GameMode.ABSOLUTE_MADNESS
+        val startingLives = if (isChaosLike) sanitizedConfig.chaosLab.startingLives else 3
+        val initialAbility = if (isChaosLike && sanitizedConfig.chaosLab.randomAbilitiesEnabled) {
+            ChaosAbilityType.DASH
+        } else null
 
         val players = normalizedConfigs.map { cfg ->
             PlayerState(
@@ -50,7 +62,9 @@ class GameEngine(
                 name = cfg.name,
                 type = cfg.type,
                 aiDifficulty = cfg.aiDifficulty,
-                teamId = cfg.teamId
+                teamId = cfg.teamId,
+                livesRemaining = startingLives,
+                heldAbility = initialAbility
             )
         }
 
@@ -66,18 +80,21 @@ class GameEngine(
             emptyList()
         }
 
+        val specialState = SpecialModeEngine.createInitialSpecialState(mode, players, sanitizedConfig)
+
         return GameState(
             matchId = matchId,
             mode = mode,
             boardSpec = spec,
-            rulesConfig = rulesConfig,
+            rulesConfig = sanitizedConfig,
             players = players,
             tokens = tokens,
             currentSeatIndex = 0,
             turnNumber = 1,
             phase = TurnPhase.WAITING_FOR_ROLL,
             treasures = treasures,
-            statusMessage = "${players.first().name}'s turn — Roll the dice!",
+            specialState = specialState,
+            statusMessage = specialState.activeModeBanner ?: "${players.first().name}'s turn — Roll the dice!",
             startedAtMillis = startedAtMillis
         )
     }
@@ -87,7 +104,7 @@ class GameEngine(
         forcedDie1: Int? = null,
         forcedDie2: Int? = null
     ): EngineStepResult {
-        if (state.phase != TurnPhase.WAITING_FOR_ROLL) {
+        if (state.phase != TurnPhase.WAITING_FOR_ROLL || state.currentPlayer.isEliminated) {
             return EngineStepResult(state)
         }
 
@@ -101,29 +118,25 @@ class GameEngine(
 
         val effects = mutableListOf<EngineEffect>(EngineEffect.DiceRolled(current.seat, roll))
 
-        // Consume doubleDiceNextTurn flag once rolled
         var updatedPlayers = state.players.map { p ->
             if (p.seat == current.seat) p.copy(doubleDiceNextTurn = false) else p
         }
 
-        // Check 3 consecutive sixes rule (only on single pure sixes)
         val rolledSix = roll.isPureSix
         val newSixCount = if (rolledSix) current.consecutiveSixes + 1 else 0
         if (state.rulesConfig.threeSixesRule && newSixCount >= 3) {
             effects += EngineEffect.ThreeSixesForfeit(current.seat)
-            val preTurnState = state.copy(players = updatedPlayers, lastRoll = roll, consecutiveSixes = 0)
-            val turnAdvance = TurnManager.advanceTurn(preTurnState, keepTurnForExtraRoll = false)
-            val nextState = preTurnState.copy(
-                players = turnAdvance.updatedPlayers,
-                currentSeatIndex = turnAdvance.nextSeatIndex,
-                turnNumber = state.turnNumber + 1,
-                phase = TurnPhase.WAITING_FOR_ROLL,
-                legalMoves = emptyList(),
-                meteors = turnAdvance.updatedMeteors,
-                turnCountSinceChaos = state.turnCountSinceChaos + 1,
-                statusMessage = "${current.name} rolled three 6s! Turn forfeited."
+            val preTurnState = state.copy(
+                players = updatedPlayers.map { p -> if (p.seat == current.seat) p.copy(bonusDashSteps = 0) else p },
+                lastRoll = roll,
+                consecutiveSixes = 0
             )
-            return maybeTriggerChaosOnNewTurn(nextState, effects + turnAdvance.skippedEffects)
+            return finishNonMovingTurn(
+                preTurnState,
+                current,
+                effects,
+                "${current.name} rolled three 6s! Turn forfeited."
+            )
         }
 
         updatedPlayers = updatedPlayers.map { p ->
@@ -136,27 +149,36 @@ class GameEngine(
             consecutiveSixes = newSixCount
         )
 
-        val legalMoves = MoveValidator.computeLegalMoves(rolledState, roll, rules)
+        val validation = MoveValidator.computeLegalMovesDetailed(rolledState, roll, rules)
+        val legalMoves = validation.legalMoves
+
+        val postDashPlayers = rolledState.players.map { p ->
+            if (p.seat == current.seat) p.copy(bonusDashSteps = 0) else p
+        }
+        val stateWithDashCleared = rolledState.copy(
+            players = postDashPlayers,
+            specialState = rolledState.specialState.copy(activeWarning = validation.warningMessage)
+        )
+
         if (legalMoves.isEmpty()) {
-            val turnAdvance = TurnManager.advanceTurn(rolledState, keepTurnForExtraRoll = false)
-            val nextPlayer = turnAdvance.updatedPlayers[turnAdvance.nextSeatIndex]
-            val noMoveState = rolledState.copy(
-                players = turnAdvance.updatedPlayers,
-                currentSeatIndex = turnAdvance.nextSeatIndex,
-                turnNumber = state.turnNumber + 1,
-                phase = TurnPhase.WAITING_FOR_ROLL,
-                legalMoves = emptyList(),
-                meteors = turnAdvance.updatedMeteors,
-                turnCountSinceChaos = state.turnCountSinceChaos + 1,
-                statusMessage = "No legal moves for ${current.name}. ${nextPlayer.name}'s turn!"
+            val reason = when {
+                state.tokensFor(current.seat).all { it.isInBase() || it.isFinished(state.boardSpec) } ->
+                    "Needed 6 to exit base"
+                else -> "Exact roll needed to finish"
+            }
+            return finishNonMovingTurn(
+                stateWithDashCleared,
+                current,
+                effects,
+                "${current.name} rolled ${roll.total} ($reason)."
             )
-            return maybeTriggerChaosOnNewTurn(noMoveState, effects + turnAdvance.skippedEffects)
         }
 
-        val choosingState = rolledState.copy(
+        val bannerPrefix = if (validation.warningMessage != null) "${validation.warningMessage} • " else ""
+        val choosingState = stateWithDashCleared.copy(
             phase = TurnPhase.CHOOSING_MOVE,
             legalMoves = legalMoves,
-            statusMessage = "${current.name} rolled ${roll.total}! Choose a token."
+            statusMessage = "$bannerPrefix${current.name} rolled ${roll.total}! Choose a token."
         )
         return EngineStepResult(choosingState, effects)
     }
@@ -164,19 +186,20 @@ class GameEngine(
     fun selectMove(
         state: GameState,
         tokenOwner: SeatColor,
-        tokenId: Int
+        tokenId: Int,
+        exactMove: LegalMove? = null
     ): EngineStepResult {
-        if (state.phase != TurnPhase.CHOOSING_MOVE) {
+        if (state.phase != TurnPhase.CHOOSING_MOVE || state.currentPlayer.isEliminated) {
             return EngineStepResult(state)
         }
-        val move = state.legalMoves.firstOrNull { it.tokenOwner == tokenOwner && it.tokenId == tokenId }
+        val move = exactMove?.takeIf { it in state.legalMoves }
+            ?: state.legalMoves.firstOrNull { it.tokenOwner == tokenOwner && it.tokenId == tokenId }
             ?: return EngineStepResult(state)
 
         val rules = RulesFactory.forMode(state.mode)
         val spec = state.boardSpec
         val effects = mutableListOf<EngineEffect>()
 
-        // Push undo snapshot if mode supports undo
         val updatedUndo = if (rules.supportsUndo(state.rulesConfig)) {
             (state.undoStack + state.toSnapshot()).takeLast(12)
         } else {
@@ -194,19 +217,21 @@ class GameEngine(
         var treasures = state.treasures
         val movingPlayer = state.currentPlayer
         var capturedEnemy = false
-        var enteredHome = move.willFinish
+        val capturedDefenders = mutableListOf<SeatColor>()
+        val enteredHome = move.willFinish
 
         val movedToken = tokens.first { it.owner == move.tokenOwner && it.id == move.tokenId }
         val landedTrackIdx = movedToken.globalTrackIndex(spec)
 
-        // 1. Check Meteor hazard in Chaos mode
+        // 1. Check Meteor / Hazard Surge in Chaos/Madness mode
         var destroyedByMeteor = false
         if (landedTrackIdx != null && state.meteors.any { it.trackIndex == landedTrackIdx }) {
             if (movedToken.hasShield) {
+                val nextHits = (movedToken.shieldHitsRemaining - 1).coerceAtLeast(0)
                 tokens = tokens.map { t ->
-                    if (t.owner == movedToken.owner && t.id == movedToken.id) t.copy(hasShield = false) else t
+                    if (t.owner == movedToken.owner && t.id == movedToken.id) t.copy(shieldHitsRemaining = nextHits) else t
                 }
-                effects += EngineEffect.ShieldBlockedCapture(movedToken.owner, movedToken.id)
+                effects += EngineEffect.ShieldBlockedCapture(movedToken.owner, movedToken.id, nextHits)
             } else {
                 tokens = tokens.map { t ->
                     if (t.owner == movedToken.owner && t.id == movedToken.id) t.copy(progress = -1) else t
@@ -216,47 +241,24 @@ class GameEngine(
             }
         }
 
-        // 2. Check Captures (only if not destroyed by meteor and on main track)
+        // 2. Resolve Captures + Last Player Standing Elimination
         if (!destroyedByMeteor && landedTrackIdx != null) {
-            val enemies = tokens.filter { t ->
-                t.globalTrackIndex(spec) == landedTrackIdx &&
-                    !rules.isTeammate(movingPlayer, players.first { it.seat == t.owner })
-            }
-            for (enemy in enemies) {
-                val defender = players.first { it.seat == enemy.owner }
-                if (rules.canCapture(movingPlayer, defender, landedTrackIdx, state.rulesConfig)) {
-                    if (enemy.hasShield) {
-                        tokens = tokens.map { t ->
-                            if (t.owner == enemy.owner && t.id == enemy.id) t.copy(hasShield = false) else t
-                        }
-                        effects += EngineEffect.ShieldBlockedCapture(enemy.owner, enemy.id)
-                    } else {
-                        tokens = tokens.map { t ->
-                            if (t.owner == enemy.owner && t.id == enemy.id) t.copy(progress = -1, hasShield = false) else t
-                        }
-                        capturedEnemy = true
-                        effects += EngineEffect.TokenCaptured(movingPlayer.seat, enemy.owner, enemy.id)
-                    }
-                }
-            }
-
-            if (capturedEnemy) {
-                val bounty = if (state.mode == GameMode.TREASURE_HUNT && state.rulesConfig.treasureCaptureBounty) 40 else 0
-                players = players.map { p ->
-                    if (p.seat == movingPlayer.seat) {
-                        p.copy(
-                            capturesMade = p.capturesMade + 1,
-                            coins = p.coins + bounty
-                        )
-                    } else p
-                }
-                if (bounty > 0) {
-                    effects += EngineEffect.TreasureCollected(movingPlayer.seat, TreasureKind.GOLD_CHEST, bounty)
-                }
-            }
+            val captureResolution = resolveCaptureAndElimination(
+                state = state,
+                rules = rules,
+                initialPlayers = players,
+                initialTokens = tokens,
+                attacker = movingPlayer,
+                landedTrackIdx = landedTrackIdx
+            )
+            players = captureResolution.players
+            tokens = captureResolution.tokens
+            capturedEnemy = captureResolution.capturedAny
+            capturedDefenders += captureResolution.capturedDefenders
+            effects += captureResolution.effects
         }
 
-        // 3. Check Treasure collection (updates coins exactly once!)
+        // 3. Check Treasure collection
         if (!destroyedByMeteor && landedTrackIdx != null && state.mode == GameMode.TREASURE_HUNT) {
             val tile = treasures.firstOrNull { !it.collected && it.trackIndex == landedTrackIdx }
             if (tile != null) {
@@ -270,14 +272,12 @@ class GameEngine(
                 }
                 effects += EngineEffect.TreasureCollected(movingPlayer.seat, tile.kind, tile.kind.coinDelta)
 
-                // Respawn a fresh treasure elsewhere if fewer than 3 uncollected remain
                 if (treasures.count { !it.collected } < 3) {
                     treasures = replenishTreasure(treasures, spec.trackLength, spec.safeTrackIndices)
                 }
             }
         }
 
-        // 4. Update finished token count
         if (enteredHome) {
             effects += EngineEffect.TokenEnteredHome(move.tokenOwner, move.tokenId)
         }
@@ -286,22 +286,53 @@ class GameEngine(
             p.copy(tokensFinished = finishedCount)
         }
 
-        val postMoveState = state.copy(
+        var postMoveState = state.copy(
             players = players,
             tokens = tokens,
             treasures = treasures,
             legalMoves = emptyList(),
             moveCount = state.moveCount + 1,
-            undoStack = updatedUndo
+            undoStack = updatedUndo,
+            specialState = state.specialState.copy(activeWarning = null)
         )
+
+        // 4. Special mode post-move hooks (Wormholes, Control Zones, Glitch Portals, Haunted Ghosts, Elemental charges)
+        if (!destroyedByMeteor) {
+            val (specialUpdated, specialEffects) = SpecialModeEngine.resolveAfterMove(
+                state = postMoveState,
+                movingSeat = movingPlayer.seat,
+                movedTokenId = move.tokenId,
+                capturedDefenders = capturedDefenders,
+                enteredHome = enteredHome,
+                random = random
+            )
+            postMoveState = specialUpdated
+            effects += specialEffects
+
+            // If SpecialModeEngine warped/shifted the token to a new track tile, resolve capture there safely
+            val finalTok = postMoveState.tokens.firstOrNull { it.owner == move.tokenOwner && it.id == move.tokenId }
+            val newLandedIdx = finalTok?.globalTrackIndex(spec)
+            if (newLandedIdx != null && newLandedIdx != landedTrackIdx && finalTok.isOnMainTrack(spec)) {
+                val warpCap = resolveCaptureAndElimination(
+                    state = postMoveState,
+                    rules = rules,
+                    initialPlayers = postMoveState.players,
+                    initialTokens = postMoveState.tokens,
+                    attacker = movingPlayer,
+                    landedTrackIdx = newLandedIdx
+                )
+                postMoveState = postMoveState.copy(players = warpCap.players, tokens = warpCap.tokens)
+                effects += warpCap.effects
+            }
+        }
 
         // 5. Victory check
         val win = VictoryChecker.check(postMoveState, rules)
         if (win != null) {
-            effects += EngineEffect.MatchWon(win.winnerSeat, win.winnerTeamId)
+            effects += EngineEffect.MatchWon(win.seat, win.winnerTeamId)
             val wonState = postMoveState.copy(
                 phase = TurnPhase.GAME_OVER,
-                winnerSeat = win.winnerSeat,
+                winnerSeat = win.seat,
                 winnerTeamId = win.winnerTeamId,
                 statusMessage = win.reason
             )
@@ -313,6 +344,30 @@ class GameEngine(
         val extraRoll = (state.rulesConfig.extraRollOnSix && roll?.hasSix == true) ||
             (state.rulesConfig.extraRollOnCapture && capturedEnemy) ||
             (state.rulesConfig.extraRollOnFinish && enteredHome)
+
+        val (specialTurnUpdated, specialTurnEffects) = SpecialModeEngine.onTurnCompleted(
+            state = postMoveState,
+            endingSeat = movingPlayer.seat,
+            extraRoll = extraRoll,
+            random = random
+        )
+        effects += specialTurnEffects
+        postMoveState = specialTurnUpdated
+
+        // Re-check victory in case King of the Board passive scoring pushed a player over the threshold!
+        val postTurnWin = VictoryChecker.check(postMoveState, rules)
+        if (postTurnWin != null) {
+            effects += EngineEffect.MatchWon(postTurnWin.seat, postTurnWin.winnerTeamId)
+            return EngineStepResult(
+                postMoveState.copy(
+                    phase = TurnPhase.GAME_OVER,
+                    winnerSeat = postTurnWin.seat,
+                    winnerTeamId = postTurnWin.winnerTeamId,
+                    statusMessage = postTurnWin.reason
+                ),
+                effects
+            )
+        }
 
         val turnAdvance = TurnManager.advanceTurn(postMoveState, keepTurnForExtraRoll = extraRoll)
         val nextPlayer = turnAdvance.updatedPlayers[turnAdvance.nextSeatIndex]
@@ -331,6 +386,7 @@ class GameEngine(
             turnNumber = nextTurnNumber,
             phase = TurnPhase.WAITING_FOR_ROLL,
             meteors = turnAdvance.updatedMeteors,
+            transformedTiles = turnAdvance.updatedTransformedTiles,
             turnCountSinceChaos = nextChaosCounter,
             statusMessage = banner
         )
@@ -340,6 +396,321 @@ class GameEngine(
         } else {
             maybeTriggerChaosOnNewTurn(nextState, effects + turnAdvance.skippedEffects)
         }
+    }
+
+    /**
+     * Triggered in LUDO_RUSH when a player runs out of turn time.
+     * Consistent rule: Waiting for roll forfeits turn & resets streak; Choosing move auto-picks least-risk fallback or forfeits.
+     */
+    fun handleRushTimeout(state: GameState): EngineStepResult {
+        if (state.mode != GameMode.LUDO_RUSH || state.phase == TurnPhase.GAME_OVER) {
+            return EngineStepResult(state)
+        }
+        val current = state.currentPlayer
+        val resetStats = state.specialState.rushStats.map { rs ->
+            if (rs.seat == current.seat) rs.copy(streak = 0, timeouts = rs.timeouts + 1) else rs
+        }
+        val updatedState = state.copy(
+            specialState = state.specialState.copy(rushStats = resetStats)
+        )
+        return when (state.phase) {
+            TurnPhase.WAITING_FOR_ROLL -> {
+                finishNonMovingTurn(
+                    updatedState,
+                    current,
+                    listOf(EngineEffect.SpecialMechanicTriggered("Time Up!", "${current.name} ran out of time — turn forfeited!", true)),
+                    "TIME UP! ${current.name}'s turn forfeited."
+                )
+            }
+            TurnPhase.CHOOSING_MOVE -> {
+                val fallback = state.legalMoves.minByOrNull { it.toProgress }
+                if (fallback != null) {
+                    selectMove(updatedState, fallback.tokenOwner, fallback.tokenId, fallback)
+                } else {
+                    finishNonMovingTurn(updatedState, current, emptyList(), "TIME UP! Turn forfeited.")
+                }
+            }
+            else -> EngineStepResult(updatedState)
+        }
+    }
+
+    fun recordRushActionSpeed(state: GameState, fastEnough: Boolean): GameState {
+        if (state.mode != GameMode.LUDO_RUSH) return state
+        val cur = state.currentPlayer.seat
+        val nextStats = state.specialState.rushStats.map { rs ->
+            if (rs.seat == cur) {
+                val nextStreak = if (fastEnough) (rs.streak + 1).coerceAtMost(3) else 0
+                rs.copy(streak = nextStreak)
+            } else rs
+        }
+        return state.copy(specialState = state.specialState.copy(rushStats = nextStats))
+    }
+
+    /**
+     * Activates a mode-specific ability before rolling (`ELEMENTAL_WAR`, `HAUNTED_LUDO` Spirit Ward, `DREAM_LOGIC` Lucid Moment).
+     */
+    fun useSpecialModeAbility(state: GameState, targetTokenId: Int? = null): EngineStepResult {
+        if (state.phase != TurnPhase.WAITING_FOR_ROLL) return EngineStepResult(state)
+        val current = state.currentPlayer
+        if (current.isEliminated) return EngineStepResult(state)
+        val spec = state.boardSpec
+        val rules = RulesFactory.forMode(state.mode)
+
+        when (state.mode) {
+            GameMode.ELEMENTAL_WAR -> {
+                val es = state.specialState.elementFor(current.seat) ?: return EngineStepResult(state)
+                if (es.charges <= 0 || es.cooldownTurns > 0) return EngineStepResult(state)
+                var nextTokens = state.tokens
+                var nextPlayers = state.players
+                var nextEs = es.copy(charges = es.charges - 1, cooldownTurns = 2)
+                var banner = "${current.name} activated ${es.element.abilityName}!"
+                val effects = mutableListOf<EngineEffect>()
+
+                when (es.element) {
+                    ElementType.FIRE -> {
+                        nextEs = nextEs.copy(flameStrikeActive = true)
+                        banner = "${current.name} ignited Flame Strike (+2 Attack Steps & Shield Pierce)!"
+                    }
+                    ElementType.WATER -> {
+                        val ownTrack = nextTokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                        val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                        if (chosen != null) {
+                            nextTokens = nextTokens.map { t ->
+                                if (t.owner == chosen.owner && t.id == chosen.id) t.withShield(1) else t
+                            }
+                        }
+                        nextEs = nextEs.copy(flowStepBonus = 1)
+                        banner = "${current.name} cast Flow Shield (+1 Shield & +1 Flow Step)!"
+                    }
+                    ElementType.EARTH -> {
+                        val ownTrack = nextTokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                        val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                            ?: return EngineStepResult(state)
+                        nextEs = nextEs.copy(stoneGuardTokenId = chosen.id, stoneGuardTurns = 2)
+                        banner = "${current.name} anchored #${chosen.id + 1} with Stone Guard (2 turns)!"
+                    }
+                    ElementType.LIGHTNING -> {
+                        val ownTrack = nextTokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                        val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                            ?: return EngineStepResult(state)
+                        val newProg = (chosen.progress + 3).coerceAtMost(spec.finishStep)
+                        nextTokens = nextTokens.map { t ->
+                            if (t.owner == chosen.owner && t.id == chosen.id) t.copy(progress = newProg) else t
+                        }
+                        effects += EngineEffect.TokenMoved(chosen.owner, chosen.id, chosen.progress, newProg)
+                        val landedIdx = TokenState(chosen.id, chosen.owner, newProg).globalTrackIndex(spec)
+                        if (landedIdx != null) {
+                            val cap = resolveCaptureAndElimination(state, rules, nextPlayers, nextTokens, current, landedIdx)
+                            nextPlayers = cap.players
+                            nextTokens = cap.tokens
+                            effects += cap.effects
+                        }
+                        banner = "${current.name} surged #${chosen.id + 1} +3 spaces with Quickstep!"
+                    }
+                }
+
+                val updatedSpecial = state.specialState.copy(
+                    elementStates = state.specialState.elementStates.map { if (it.seat == current.seat) nextEs else it }
+                )
+                effects += EngineEffect.SpecialMechanicTriggered(es.element.abilityName, banner)
+                val updated = state.copy(
+                    players = nextPlayers.map { p ->
+                        p.copy(tokensFinished = nextTokens.count { it.owner == p.seat && it.isFinished(spec) })
+                    },
+                    tokens = nextTokens,
+                    specialState = updatedSpecial,
+                    statusMessage = banner
+                )
+                val win = VictoryChecker.check(updated, rules)
+                if (win != null) {
+                    effects += EngineEffect.MatchWon(win.seat, win.winnerTeamId)
+                    return EngineStepResult(
+                        updated.copy(phase = TurnPhase.GAME_OVER, winnerSeat = win.seat, statusMessage = win.reason),
+                        effects
+                    )
+                }
+                return EngineStepResult(updated, effects)
+            }
+
+            GameMode.HAUNTED_LUDO -> {
+                val ward = state.specialState.hauntedWardCooldowns.firstOrNull { it.seat == current.seat }
+                    ?: return EngineStepResult(state)
+                if (ward.streak > 0) return EngineStepResult(state)
+                val ownTrack = state.tokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                val nextTokens = if (chosen != null) {
+                    state.tokens.map { t ->
+                        if (t.owner == chosen.owner && t.id == chosen.id) t.withShield(1) else t
+                    }
+                } else state.tokens
+                val nextPlayers = state.players.map { p ->
+                    if (p.seat == current.seat) p.copy(slowCurseTurns = 0, reverseNextTurn = false) else p
+                }
+                val nextWards = state.specialState.hauntedWardCooldowns.map {
+                    if (it.seat == current.seat) it.copy(streak = 3) else it
+                }
+                val msg = "${current.name} cast Spirit Ward — curses cleansed & token protected!"
+                return EngineStepResult(
+                    state.copy(
+                        players = nextPlayers,
+                        tokens = nextTokens,
+                        specialState = state.specialState.copy(hauntedWardCooldowns = nextWards),
+                        statusMessage = msg
+                    ),
+                    listOf(EngineEffect.SpecialMechanicTriggered("Spirit Ward", msg))
+                )
+            }
+
+            GameMode.DREAM_LOGIC -> {
+                val lucid = state.specialState.lucidFor(current.seat) ?: return EngineStepResult(state)
+                if (lucid.charges <= 0 || lucid.lucidActiveThisTurn) return EngineStepResult(state)
+                val nextLucids = state.specialState.lucidStates.map {
+                    if (it.seat == current.seat) it.copy(charges = it.charges - 1, lucidActiveThisTurn = true, cooldownTurns = 3) else it
+                }
+                val msg = "${current.name} awakened Lucid Moment — standard rules restored this turn!"
+                return EngineStepResult(
+                    state.copy(
+                        specialState = state.specialState.copy(lucidStates = nextLucids),
+                        statusMessage = msg
+                    ),
+                    listOf(EngineEffect.SpecialMechanicTriggered("Lucid Moment", msg))
+                )
+            }
+
+            else -> return EngineStepResult(state)
+        }
+    }
+
+    fun useAbility(
+        state: GameState,
+        targetTokenId: Int? = null,
+        targetOpponentSeat: SeatColor? = null,
+        targetOpponentTokenId: Int? = null
+    ): EngineStepResult {
+        if (state.phase != TurnPhase.WAITING_FOR_ROLL) return EngineStepResult(state)
+        val current = state.currentPlayer
+        if (current.isEliminated || current.abilityCooldownTurns > 0) return EngineStepResult(state)
+        val ability = current.heldAbility ?: return EngineStepResult(state)
+        val spec = state.boardSpec
+        val lab = state.rulesConfig.chaosLab
+        val rules = RulesFactory.forMode(state.mode)
+
+        var players = state.players
+        var tokens = state.tokens
+        val effects = mutableListOf<EngineEffect>()
+        var banner = "${current.name} activated ${ability.title}!"
+
+        when (ability) {
+            ChaosAbilityType.SHIELD -> {
+                if (!lab.cursesAndShieldsEnabled) return EngineStepResult(state)
+                val ownTrack = tokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                    ?: return EngineStepResult(state)
+                val hits = lab.intensity.shieldHits
+                tokens = tokens.map { t ->
+                    if (t.owner == chosen.owner && t.id == chosen.id) t.withShield(hits) else t
+                }
+                banner = "${current.name} shielded token #${chosen.id + 1} ($hits hit)!"
+            }
+            ChaosAbilityType.DASH -> {
+                players = players.map { p ->
+                    if (p.seat == current.seat) p.copy(bonusDashSteps = 3) else p
+                }
+                banner = "${current.name} primed +3 Nitro Dash for next roll!"
+            }
+            ChaosAbilityType.TELEPORT -> {
+                if (!lab.teleportationEnabled) return EngineStepResult(state)
+                val ownTrack = tokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) }
+                val chosen = ownTrack.firstOrNull { it.id == targetTokenId } ?: ownTrack.firstOrNull()
+                    ?: return EngineStepResult(state)
+                val validTargets = spec.portalTrackIndices.mapNotNull { portalIdx ->
+                    val prog = EventManager.progressForTrackIndex(current.seat, portalIdx, spec.trackLength)
+                    if (prog in 0..spec.maxTrackSteps && prog > chosen.progress) portalIdx to prog else null
+                }.ifEmpty {
+                    spec.portalTrackIndices.mapNotNull { portalIdx ->
+                        val prog = EventManager.progressForTrackIndex(current.seat, portalIdx, spec.trackLength)
+                        if (prog in 0..spec.maxTrackSteps && prog != chosen.progress) portalIdx to prog else null
+                    }
+                }
+                val (portalIdx, targetProg) = validTargets.firstOrNull() ?: return EngineStepResult(state)
+                tokens = tokens.map { t ->
+                    if (t.owner == chosen.owner && t.id == chosen.id) t.copy(progress = targetProg) else t
+                }
+                effects += EngineEffect.TokenMoved(chosen.owner, chosen.id, chosen.progress, targetProg)
+                val capRes = resolveCaptureAndElimination(state, rules, players, tokens, current, portalIdx)
+                players = capRes.players
+                tokens = capRes.tokens
+                effects += capRes.effects
+                banner = "${current.name} warped token #${chosen.id + 1} to Portal #$portalIdx!"
+            }
+            ChaosAbilityType.SWAP -> {
+                if (!lab.tokenSwappingEnabled) return EngineStepResult(state)
+                val ownTrack = tokens.filter { it.owner == current.seat && it.isOnMainTrack(spec) && !it.hasShield }
+                val oppTrack = tokens.filter { tok ->
+                    val ownerState = state.playerFor(tok.owner)
+                    tok.owner != current.seat &&
+                        !ownerState.isEliminated &&
+                        tok.isOnMainTrack(spec) &&
+                        !tok.hasShield &&
+                        tok.globalTrackIndex(spec)?.let { !rules.isSafeSquare(it, state) } == true
+                }
+                val preferredOwn = ownTrack.filter { it.id == targetTokenId }.ifEmpty { ownTrack }
+                val preferredOpp = if (targetOpponentSeat != null && targetOpponentTokenId != null) {
+                    oppTrack.filter { it.owner == targetOpponentSeat && it.id == targetOpponentTokenId }.ifEmpty { oppTrack }
+                } else oppTrack
+                val pair = EventManager.findLegalSwapPair(preferredOwn, preferredOpp, state)
+                    ?: return EngineStepResult(state)
+                val idx1 = pair.first.globalTrackIndex(spec) ?: return EngineStepResult(state)
+                val idx2 = pair.second.globalTrackIndex(spec) ?: return EngineStepResult(state)
+                val newProg1 = EventManager.progressForTrackIndex(pair.first.owner, idx2, spec.trackLength)
+                val newProg2 = EventManager.progressForTrackIndex(pair.second.owner, idx1, spec.trackLength)
+                tokens = tokens.map { t ->
+                    when {
+                        t.owner == pair.first.owner && t.id == pair.first.id -> t.copy(progress = newProg1)
+                        t.owner == pair.second.owner && t.id == pair.second.id -> t.copy(progress = newProg2)
+                        else -> t
+                    }
+                }
+                banner = "${current.name} swapped #${pair.first.id + 1} with ${pair.second.owner.defaultName} #${pair.second.id + 1}!"
+            }
+            ChaosAbilityType.REVERSE -> {
+                if (!lab.cursesAndShieldsEnabled) return EngineStepResult(state)
+                val rivals = state.activePlayers().filter { it.seat != current.seat }
+                val victim = rivals.firstOrNull { it.seat == targetOpponentSeat } ?: rivals.firstOrNull()
+                    ?: return EngineStepResult(state)
+                players = players.map { p ->
+                    if (p.seat == victim.seat) p.copy(reverseNextTurn = true) else p
+                }
+                banner = "${current.name} cast Reverse Hex on ${victim.name}!"
+            }
+        }
+
+        players = players.map { p ->
+            if (p.seat == current.seat) p.copy(heldAbility = null, abilityCooldownTurns = 3) else p
+        }
+        effects += EngineEffect.AbilityUsed(current.seat, ability)
+
+        val updatedState = state.copy(
+            players = players,
+            tokens = tokens,
+            statusMessage = banner
+        )
+
+        val win = VictoryChecker.check(updatedState, rules)
+        if (win != null) {
+            effects += EngineEffect.MatchWon(win.seat, win.winnerTeamId)
+            return EngineStepResult(
+                updatedState.copy(
+                    phase = TurnPhase.GAME_OVER,
+                    winnerSeat = win.seat,
+                    winnerTeamId = win.winnerTeamId,
+                    statusMessage = win.reason
+                ),
+                effects
+            )
+        }
+
+        return EngineStepResult(updatedState, effects)
     }
 
     fun confirmChaosEvent(state: GameState): EngineStepResult {
@@ -355,16 +726,17 @@ class GameEngine(
         }
         val spec = state.boardSpec
         val current = state.currentPlayer
+        if (current.isEliminated) return EngineStepResult(state)
+
         val token = state.tokens.firstOrNull { it.owner == current.seat && it.id == tokenId }
             ?: return EngineStepResult(state)
 
-        // Must be on track or home stretch and strictly below finishStep
         if (token.isInBase() || token.isFinished(spec)) {
             return EngineStepResult(state)
         }
 
         val newProg = (token.progress + 1).coerceAtMost(spec.finishStep)
-        var tokens = state.tokens.map { t ->
+        val tokens = state.tokens.map { t ->
             if (t.owner == current.seat && t.id == tokenId) t.copy(progress = newProg) else t
         }
         val effects = mutableListOf<EngineEffect>(
@@ -391,11 +763,11 @@ class GameEngine(
 
         val win = VictoryChecker.check(midState, RulesFactory.forMode(state.mode))
         if (win != null) {
-            effects += EngineEffect.MatchWon(win.winnerSeat, win.winnerTeamId)
+            effects += EngineEffect.MatchWon(win.seat, win.winnerTeamId)
             return EngineStepResult(
                 midState.copy(
                     phase = TurnPhase.GAME_OVER,
-                    winnerSeat = win.winnerSeat,
+                    winnerSeat = win.seat,
                     winnerTeamId = win.winnerTeamId,
                     luckySevenRemaining = 0,
                     statusMessage = win.reason
@@ -440,6 +812,8 @@ class GameEngine(
             legalMoves = snap.legalMoves,
             treasures = snap.treasures,
             meteors = snap.meteors,
+            transformedTiles = snap.transformedTiles,
+            specialState = snap.specialState,
             moveCount = snap.moveCount,
             undoStack = state.undoStack.dropLast(1),
             statusMessage = "Move undone! ${snap.players[snap.currentSeatIndex].name}'s move."
@@ -447,11 +821,153 @@ class GameEngine(
         return EngineStepResult(restored)
     }
 
+    private fun finishNonMovingTurn(
+        baseState: GameState,
+        current: PlayerState,
+        effects: List<EngineEffect>,
+        prefixReason: String
+    ): EngineStepResult {
+        val (specialUpdated, specialEffects) = SpecialModeEngine.onTurnCompleted(
+            state = baseState,
+            endingSeat = current.seat,
+            extraRoll = false,
+            random = random
+        )
+        val allEffects = effects + specialEffects
+        val win = VictoryChecker.check(specialUpdated, RulesFactory.forMode(specialUpdated.mode))
+        if (win != null) {
+            return EngineStepResult(
+                specialUpdated.copy(
+                    phase = TurnPhase.GAME_OVER,
+                    winnerSeat = win.seat,
+                    winnerTeamId = win.winnerTeamId,
+                    statusMessage = win.reason
+                ),
+                allEffects + EngineEffect.MatchWon(win.seat, win.winnerTeamId)
+            )
+        }
+
+        val turnAdvance = TurnManager.advanceTurn(specialUpdated, keepTurnForExtraRoll = false)
+        val nextPlayer = turnAdvance.updatedPlayers[turnAdvance.nextSeatIndex]
+        val nextState = specialUpdated.copy(
+            players = turnAdvance.updatedPlayers,
+            currentSeatIndex = turnAdvance.nextSeatIndex,
+            turnNumber = baseState.turnNumber + 1,
+            phase = TurnPhase.WAITING_FOR_ROLL,
+            legalMoves = emptyList(),
+            meteors = turnAdvance.updatedMeteors,
+            transformedTiles = turnAdvance.updatedTransformedTiles,
+            turnCountSinceChaos = baseState.turnCountSinceChaos + 1,
+            statusMessage = "$prefixReason ${nextPlayer.name}'s turn!"
+        )
+        return maybeTriggerChaosOnNewTurn(nextState, allEffects + turnAdvance.skippedEffects)
+    }
+
+    private data class CaptureResolution(
+        val players: List<PlayerState>,
+        val tokens: List<TokenState>,
+        val capturedAny: Boolean,
+        val capturedDefenders: List<SeatColor>,
+        val effects: List<EngineEffect>
+    )
+
+    private fun resolveCaptureAndElimination(
+        state: GameState,
+        rules: ModeRules,
+        initialPlayers: List<PlayerState>,
+        initialTokens: List<TokenState>,
+        attacker: PlayerState,
+        landedTrackIdx: Int
+    ): CaptureResolution {
+        val spec = state.boardSpec
+        var players = initialPlayers
+        var tokens = initialTokens
+        var capturedAny = false
+        val effects = mutableListOf<EngineEffect>()
+        val capturedDefendersThisMove = mutableSetOf<SeatColor>()
+        val flamePierce = SpecialModeEngine.hasFlameStrikePierce(state, attacker.seat)
+
+        val enemies = tokens.filter { t ->
+            val ownerState = players.first { it.seat == t.owner }
+            !ownerState.isEliminated &&
+                t.globalTrackIndex(spec) == landedTrackIdx &&
+                !rules.isTeammate(attacker, ownerState)
+        }
+
+        for (enemy in enemies) {
+            if (SpecialModeEngine.hasStoneGuard(state, enemy.owner, enemy.id)) {
+                effects += EngineEffect.ShieldBlockedCapture(enemy.owner, enemy.id, 1)
+                continue
+            }
+            val defender = players.first { it.seat == enemy.owner }
+            if (rules.canCapture(attacker, defender, landedTrackIdx, state)) {
+                if (enemy.hasShield && !flamePierce) {
+                    val nextHits = (enemy.shieldHitsRemaining - 1).coerceAtLeast(0)
+                    tokens = tokens.map { t ->
+                        if (t.owner == enemy.owner && t.id == enemy.id) t.copy(shieldHitsRemaining = nextHits) else t
+                    }
+                    effects += EngineEffect.ShieldBlockedCapture(enemy.owner, enemy.id, nextHits)
+                } else {
+                    tokens = tokens.map { t ->
+                        if (t.owner == enemy.owner && t.id == enemy.id) {
+                            t.copy(progress = -1, shieldHitsRemaining = 0)
+                        } else t
+                    }
+                    capturedAny = true
+                    capturedDefendersThisMove += enemy.owner
+                    effects += EngineEffect.TokenCaptured(attacker.seat, enemy.owner, enemy.id)
+                }
+            }
+        }
+
+        if (capturedAny) {
+            val bounty = if (state.mode == GameMode.TREASURE_HUNT && state.rulesConfig.treasureCaptureBounty) 40 else 0
+            players = players.map { p ->
+                if (p.seat == attacker.seat) {
+                    p.copy(
+                        capturesMade = p.capturesMade + 1,
+                        coins = p.coins + bounty
+                    )
+                } else p
+            }
+            if (bounty > 0) {
+                effects += EngineEffect.TreasureCollected(attacker.seat, TreasureKind.GOLD_CHEST, bounty)
+            }
+
+            val isElimEnabled = (state.mode == GameMode.CHAOS || state.mode == GameMode.ABSOLUTE_MADNESS) &&
+                state.rulesConfig.chaosLab.isEliminationEnabled
+            if (isElimEnabled) {
+                for (defenderSeat in capturedDefendersThisMove) {
+                    val defenderState = players.first { it.seat == defenderSeat }
+                    val newLives = (defenderState.livesRemaining - 1).coerceAtLeast(0)
+                    val eliminatedNow = newLives == 0
+                    players = players.map { p ->
+                        if (p.seat == defenderSeat) {
+                            p.copy(livesRemaining = newLives, isEliminated = eliminatedNow)
+                        } else p
+                    }
+                    if (eliminatedNow) {
+                        tokens = tokens.map { t ->
+                            if (t.owner == defenderSeat) t.copy(progress = -1, shieldHitsRemaining = 0) else t
+                        }
+                        effects += EngineEffect.PlayerEliminated(defenderSeat)
+                    }
+                }
+            }
+        }
+
+        return CaptureResolution(players, tokens, capturedAny, capturedDefendersThisMove.toList(), effects)
+    }
+
     private fun maybeTriggerChaosOnNewTurn(
         state: GameState,
         effects: List<EngineEffect>
     ): EngineStepResult {
-        if (state.mode == GameMode.CHAOS && EventManager.shouldTriggerChaosEvent(state)) {
+        val chaosActive = state.mode == GameMode.CHAOS || state.mode == GameMode.ABSOLUTE_MADNESS
+        if (chaosActive &&
+            state.activePlayers().size > 1 &&
+            EventManager.shouldTriggerChaosEvent(state)
+        ) {
             val event = EventManager.generateEvent(state, random)
             val chaosState = state.copy(
                 phase = TurnPhase.PENDING_CHAOS_EVENT,
@@ -504,6 +1020,8 @@ class GameEngine(
         legalMoves = legalMoves,
         treasures = treasures,
         meteors = meteors,
+        transformedTiles = transformedTiles,
+        specialState = specialState,
         moveCount = moveCount
     )
 }

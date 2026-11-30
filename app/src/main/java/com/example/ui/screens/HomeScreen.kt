@@ -29,12 +29,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Icon
@@ -85,6 +87,8 @@ fun HomeScreen(
     onContinueMatch: () -> Unit,
     onDiscardSavedMatch: () -> Unit,
     onOpenModes: () -> Unit,
+    onOpenSpecialModes: () -> Unit = {},
+    onOpenChaosLab: () -> Unit = {},
     onOpenStats: () -> Unit,
     onOpenAchievements: () -> Unit,
     onOpenCustomization: () -> Unit,
@@ -234,7 +238,7 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "5 Arcade Modes • Local Multiplayer • Offline AI",
+                            text = "13 Worlds • Local Multiplayer • Offline AI",
                             style = MaterialTheme.typography.bodyMedium,
                             color = ElectricBlue
                         )
@@ -301,7 +305,7 @@ fun HomeScreen(
                 )
 
                 NeonGradientButton(
-                    text = "CHOOSE GAME MODE (5 MODES)",
+                    text = "CORE MODES (5 MODES)",
                     icon = Icons.Filled.SportsEsports,
                     onClick = onOpenModes,
                     colors = listOf(ElectricBlue, NeonPurple),
@@ -309,6 +313,30 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .testTag("home_modes_button")
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    NeonGradientButton(
+                        text = "SPECIAL MODES (8)",
+                        icon = Icons.Filled.AutoAwesome,
+                        onClick = onOpenSpecialModes,
+                        colors = listOf(NeonPurple, ElectricBlue),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_special_modes_button")
+                    )
+                    NeonGradientButton(
+                        text = "CHAOS LAB",
+                        icon = Icons.Filled.Science,
+                        onClick = onOpenChaosLab,
+                        colors = listOf(NeonPink, NeonPurple),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_chaos_lab_button")
+                    )
+                }
 
                 // Navigation Feature Grid
                 Row(

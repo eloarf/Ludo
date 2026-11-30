@@ -12,6 +12,9 @@ import com.example.game.engine.GameState
 import com.example.game.model.AIDifficulty
 import com.example.game.model.BoardTheme
 import com.example.game.model.ChaosFrequency
+import com.example.game.model.ChaosLabConfig
+import com.example.game.model.ChaosLabPreset
+import com.example.game.model.ChaosPresetCodec
 import com.example.game.model.DiceStyle
 import com.example.game.model.TokenSkin
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class HomeViewModel(
     private val gameRepository: GameRepository,
@@ -83,6 +87,41 @@ class HomeViewModel(
 
     fun setDiceStyle(style: DiceStyle) {
         viewModelScope.launch { prefsRepository.setDiceStyle(style) }
+    }
+
+    fun selectChaosPreset(presetId: String) {
+        viewModelScope.launch { prefsRepository.selectChaosPreset(presetId) }
+    }
+
+    fun saveChaosPreset(name: String, config: ChaosLabConfig, existingId: String? = null) {
+        val id = if (existingId != null && existingId != ChaosLabConfig.DEFAULT_PRESET_ID) {
+            existingId
+        } else {
+            "preset_${UUID.randomUUID().toString().take(8)}"
+        }
+        val cleanName = name.trim().ifBlank { "Custom Chaos" }
+        viewModelScope.launch {
+            prefsRepository.saveChaosPreset(
+                ChaosLabPreset(
+                    id = id,
+                    name = cleanName,
+                    config = config.copy(presetId = id, presetName = cleanName),
+                    isBuiltIn = false
+                )
+            )
+        }
+    }
+
+    fun deleteChaosPreset(presetId: String) {
+        viewModelScope.launch { prefsRepository.deleteChaosPreset(presetId) }
+    }
+
+    fun importChaosCode(code: String, customName: String): Result<ChaosLabConfig> {
+        val decoded = ChaosPresetCodec.decode(code, customName.ifBlank { "Imported Chaos" })
+        decoded.onSuccess { cfg ->
+            saveChaosPreset(cfg.presetName, cfg)
+        }
+        return decoded
     }
 
     fun discardSavedMatch() {

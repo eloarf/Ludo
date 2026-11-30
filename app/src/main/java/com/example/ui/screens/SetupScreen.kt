@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
@@ -50,23 +51,26 @@ import androidx.compose.ui.unit.dp
 import com.example.data.preferences.UserPreferences
 import com.example.game.model.AIDifficulty
 import com.example.game.model.ChaosFrequency
+import com.example.game.model.ChaosIntensity
+import com.example.game.model.ElementType
 import com.example.game.model.GameMode
 import com.example.game.model.PlayerConfig
 import com.example.game.model.PlayerType
 import com.example.game.model.RulesConfig
 import com.example.game.model.SeatColor
+import com.example.game.model.SpecialModeCompatibility
 import com.example.game.model.TeamWinCondition
 import com.example.game.model.TreasureWinCondition
 import com.example.game.rendering.seatAccentColor
 import com.example.ui.components.ArcadeBackground
 import com.example.ui.components.ArcadeCard
-import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.theme.ArcadeCardBorder
 import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeSurfaceElevated
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
@@ -95,6 +99,10 @@ fun SetupScreen(
         )
     }
 
+    val seatElements = remember {
+        mutableStateListOf(ElementType.FIRE, ElementType.WATER, ElementType.EARTH, ElementType.LIGHTNING)
+    }
+
     var threeSixesRule by remember { mutableStateOf(true) }
     var exactRollToFinish by remember { mutableStateOf(true) }
     var safeSquaresEnabled by remember { mutableStateOf(true) }
@@ -106,8 +114,14 @@ fun SetupScreen(
     var treasureCaptureBounty by remember { mutableStateOf(true) }
     var treasureWinCondition by remember { mutableStateOf(TreasureWinCondition.COINS_OR_HOME) }
     var teamWinCondition by remember { mutableStateOf(TeamWinCondition.BOTH_FINISH) }
+    var territoryTargetScore by remember { mutableIntStateOf(25) }
+    var rushTurnSeconds by remember { mutableIntStateOf(12) }
+    var rushSuddenDeath by remember { mutableStateOf(true) }
+    var madnessIntensity by remember { mutableStateOf(preferences.activeChaosConfig.intensity) }
+    var madnessCadence by remember { mutableIntStateOf(1) }
 
     val activeSeats = SeatColor.forPlayerCount(playerCount)
+    val compatSpec = remember(mode) { SpecialModeCompatibility.inspect(mode) }
 
     ArcadeBackground(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -132,6 +146,33 @@ fun SetupScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (mode.isSpecialMode) {
+                        ArcadeCard(borderColor = NeonPurple.copy(alpha = 0.65f)) {
+                            Text(
+                                text = "World Rules & Compatibility",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ElectricBlue
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            mode.rulesBullets.forEach { bullet ->
+                                Text("• $bullet", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Spacer(Modifier.height(2.dp))
+                            }
+                            if (compatSpec.lockedOptions.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = GoldCoin, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = compatSpec.lockedOptions.joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldCoin
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (!fixed4Players) {
                         ArcadeCard {
                             Text(
@@ -170,7 +211,6 @@ fun SetupScreen(
                         }
                     }
 
-                    // Player Seats Configuration
                     activeSeats.forEach { seat ->
                         val idx = seat.seatNumber
                         val cfg = seatStates[idx]
@@ -274,6 +314,30 @@ fun SetupScreen(
                                     }
                                 }
                             }
+
+                            if (mode == GameMode.ELEMENTAL_WAR) {
+                                Spacer(Modifier.height(8.dp))
+                                val el = seatElements[idx]
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Affinity: ${el.title} (${el.abilityName})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = GoldCoin
+                                    )
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {
+                                            val vals = ElementType.entries
+                                            seatElements[idx] = vals[(vals.indexOf(el) + 1) % vals.size]
+                                        },
+                                        label = { Text("Switch Element") }
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -296,11 +360,13 @@ fun SetupScreen(
                             checked = exactRollToFinish,
                             onCheckedChange = { exactRollToFinish = it }
                         )
-                        RuleToggleRow(
-                            label = "Safe Star Squares",
-                            checked = safeSquaresEnabled,
-                            onCheckedChange = { safeSquaresEnabled = it }
-                        )
+                        if (mode != GameMode.KING_OF_THE_BOARD) {
+                            RuleToggleRow(
+                                label = "Safe Star Squares",
+                                checked = safeSquaresEnabled,
+                                onCheckedChange = { safeSquaresEnabled = it }
+                            )
+                        }
 
                         if (mode == GameMode.CLASSIC) {
                             RuleToggleRow(
@@ -381,6 +447,65 @@ fun SetupScreen(
                                 }
                             }
                         }
+
+                        if (mode == GameMode.KING_OF_THE_BOARD) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Territory Score Goal", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(20, 25, 35).forEach { pts ->
+                                    FilterChip(
+                                        selected = territoryTargetScore == pts,
+                                        onClick = { territoryTargetScore = pts },
+                                        label = { Text("$pts Pts") }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (mode == GameMode.LUDO_RUSH) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Turn Timer", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(8, 12, 18).forEach { sec ->
+                                    FilterChip(
+                                        selected = rushTurnSeconds == sec,
+                                        onClick = { rushTurnSeconds = sec },
+                                        label = { Text("${sec}s Clock") }
+                                    )
+                                }
+                            }
+                            RuleToggleRow(
+                                label = "Sudden Death (+1 Step at Turn 20+)",
+                                checked = rushSuddenDeath,
+                                onCheckedChange = { rushSuddenDeath = it }
+                            )
+                        }
+
+                        if (mode == GameMode.ABSOLUTE_MADNESS) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Madness Intensity", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChaosIntensity.entries.forEach { lvl ->
+                                    FilterChip(
+                                        selected = madnessIntensity == lvl,
+                                        onClick = { madnessIntensity = lvl },
+                                        label = { Text(lvl.label) }
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(1, 2).forEach { turns ->
+                                    FilterChip(
+                                        selected = madnessCadence == turns,
+                                        onClick = { madnessCadence = turns },
+                                        label = { Text(if (turns == 1) "Every Turn" else "Every 2 Turns") }
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(8.dp))
@@ -403,20 +528,36 @@ fun SetupScreen(
                                     teamId = if (mode == GameMode.TEAM_BATTLE) (seat.seatNumber % 2) else seat.seatNumber
                                 )
                             }
-                            val rules = RulesConfig(
+                            val baseChaos = preferences.activeChaosConfig
+                            val resolvedChaos = if (mode == GameMode.ABSOLUTE_MADNESS) {
+                                baseChaos.copy(
+                                    intensity = madnessIntensity,
+                                    eventFrequencyTurns = madnessCadence
+                                )
+                            } else if (mode == GameMode.CHAOS) {
+                                baseChaos.copy(eventFrequencyTurns = chaosFrequency.turnsBetweenEvents)
+                            } else baseChaos
+
+                            val rawRules = RulesConfig(
                                 threeSixesRule = threeSixesRule,
                                 exactRollToFinish = exactRollToFinish,
                                 safeSquaresEnabled = safeSquaresEnabled,
                                 allowUndoInClassic = allowUndoInClassic,
                                 chaosFrequency = chaosFrequency,
+                                chaosLab = resolvedChaos,
                                 speedBonusMovement = speedBonusMovement,
                                 speedFastRelease = speedFastRelease,
                                 treasureTargetCoins = treasureTargetCoins,
                                 treasureCaptureBounty = treasureCaptureBounty,
                                 treasureWinCondition = treasureWinCondition,
-                                teamWinCondition = teamWinCondition
+                                teamWinCondition = teamWinCondition,
+                                territoryTargetScore = territoryTargetScore,
+                                rushTurnSeconds = rushTurnSeconds,
+                                rushSuddenDeathEnabled = rushSuddenDeath,
+                                seatElements = seatElements.toList()
                             )
-                            onStartMatch(selectedConfigs, rules)
+                            val sanitized = SpecialModeCompatibility.sanitizeConfig(mode, rawRules)
+                            onStartMatch(selectedConfigs, sanitized)
                         },
                         modifier = Modifier
                             .fillMaxWidth()

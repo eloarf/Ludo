@@ -14,7 +14,9 @@ import com.example.game.ai.AIFactory
 import com.example.game.engine.EngineEffect
 import com.example.game.engine.GameEngine
 import com.example.game.engine.GameState
+import com.example.game.engine.LegalMove
 import com.example.game.engine.TurnPhase
+import com.example.game.model.DiceRollResult
 import com.example.game.model.GameMode
 import com.example.game.model.PlayerConfig
 import com.example.game.model.RulesConfig
@@ -44,6 +46,15 @@ class GameViewModel(
     private val _isDiceRolling = MutableStateFlow(false)
     val isDiceRolling: StateFlow<Boolean> = _isDiceRolling.asStateFlow()
 
+    private val _rollingTarget = MutableStateFlow<DiceRollResult?>(null)
+    val rollingTarget: StateFlow<DiceRollResult?> = _rollingTarget.asStateFlow()
+
+    private val _diceRollNonce = MutableStateFlow(0)
+    val diceRollNonce: StateFlow<Int> = _diceRollNonce.asStateFlow()
+
+    private val _diceLandNonce = MutableStateFlow(0)
+    val diceLandNonce: StateFlow<Int> = _diceLandNonce.asStateFlow()
+
     private val _bannerToast = MutableStateFlow<String?>(null)
     val bannerToast: StateFlow<String?> = _bannerToast.asStateFlow()
 
@@ -53,6 +64,9 @@ class GameViewModel(
     private val _elapsedSeconds = MutableStateFlow(0)
     val elapsedSeconds: StateFlow<Int> = _elapsedSeconds.asStateFlow()
 
+    private val _rushSecondsRemaining = MutableStateFlow<Int?>(null)
+    val rushSecondsRemaining: StateFlow<Int?> = _rushSecondsRemaining.asStateFlow()
+
     private val _isPaused = MutableStateFlow(false)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
@@ -60,7 +74,9 @@ class GameViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
     private var aiJob: Job? = null
+    private var rollJob: Job? = null
     private var timerJob: Job? = null
+    private var rushTurnJob: Job? = null
     private var lastMatchSetup: Triple<GameMode, List<PlayerConfig>, RulesConfig>? = null
 
     fun startNewMatch(
@@ -68,8 +84,7 @@ class GameViewModel(
         playerConfigs: List<PlayerConfig>,
         rulesConfig: RulesConfig
     ) {
-        aiJob?.cancel()
-        timerJob?.cancel()
+        cancelTransientJobs()
         _rewardSummary.value = null
         _isPaused.value = false
         _elapsedSeconds.value = 0
@@ -79,18 +94,19 @@ class GameViewModel(
         _gameState.value = initialState
         persistState(initialState)
         startMatchTimer()
+        resetRushClockForState(initialState)
         scheduleAiIfNeeded(initialState)
     }
 
     fun restoreSavedMatch(): Boolean {
-        aiJob?.cancel()
-        timerJob?.cancel()
+        cancelTransientJobs()
         _rewardSummary.value = null
         _isPaused.value = false
         val savedJson = preferences.value.savedMatchJson ?: return false
         val restored = gameRepository.deserializeMatch(savedJson) ?: return false
         _gameState.value = restored
         startMatchTimer()
+        resetRushClockForState(restored)
         scheduleAiIfNeeded(restored)
         return true
     }
@@ -98,12 +114,12 @@ class GameViewModel(
     suspend fun restoreSavedMatchAsync(): Boolean {
         val json = prefsRepository.preferencesFlow.first().savedMatchJson ?: return false
         val restored = gameRepository.deserializeMatch(json) ?: return false
-        aiJob?.cancel()
-        timerJob?.cancel()
+        cancelTransientJobs()
         _rewardSummary.value = null
         _isPaused.value = false
         _gameState.value = restored
         startMatchTimer()
+        resetRushClockForState(restored)
         scheduleAiIfNeeded(restored)
         return true
     }
@@ -123,36 +139,73 @@ class GameViewModel(
 
     fun setPaused(paused: Boolean) {
         _isPaused.value = paused
-        if (!paused) {
-            _gameState.value?.let { scheduleAiIfNeeded(it) }
-        } else {
+        if (paused) {
             aiJob?.cancel()
+            rollJob?.cancel()
+            _isDiceRolling.value = false
+            _rollingTarget.value = null
+        } else {
+            _gameState.value?.let {
+                startRushClockIfNeeded(it)
+                scheduleAiIfNeeded(it)
+            }
         }
     }
 
     fun onHumanRollDice() {
         val state = _gameState.value ?: return
         if (_isPaused.value || _isDiceRolling.value) return
-        if (state.phase != TurnPhase.WAITING_FOR_ROLL || state.currentPlayer.isAI) return
+        if (state.phase != TurnPhase.WAITING_FOR_ROLL || state.currentPlayer.isAI || state.currentPlayer.isEliminated) return
 
-        viewModelScope.launch {
-            performDiceRoll(state)
+        val fastEnough = checkRushFastBonus(state)
+        val updated = engine.recordRushActionSpeed(state, fastEnough)
+        if (updated != state) _gameState.value = updated
+
+        rollJob?.cancel()
+        rollJob = viewModelScope.launch {
+            performAuthoritativeDiceRoll(updated)
         }
     }
 
-    fun onHumanTokenTap(owner: SeatColor, tokenId: Int) {
+    fun onHumanTokenTap(owner: SeatColor, tokenId: Int, exactMove: LegalMove? = null) {
         val state = _gameState.value ?: return
         if (_isPaused.value || _isDiceRolling.value) return
         if (state.currentPlayer.isAI) return
 
         when (state.phase) {
-            TurnPhase.CHOOSING_MOVE -> applyMove(state, owner, tokenId)
+            TurnPhase.CHOOSING_MOVE -> {
+                val fastEnough = checkRushFastBonus(state)
+                val updated = engine.recordRushActionSpeed(state, fastEnough)
+                applyMove(updated, owner, tokenId, exactMove)
+            }
             TurnPhase.DISTRIBUTING_LUCKY_SEVEN -> {
                 if (owner == state.currentPlayer.seat) {
                     applyLuckySevenStep(state, tokenId)
                 }
             }
             else -> Unit
+        }
+    }
+
+    fun onHumanUseAbility(
+        targetTokenId: Int? = null,
+        targetOpponentSeat: SeatColor? = null,
+        targetOpponentTokenId: Int? = null
+    ) {
+        val state = _gameState.value ?: return
+        if (_isPaused.value || _isDiceRolling.value || state.currentPlayer.isAI) return
+        val result = engine.useAbility(state, targetTokenId, targetOpponentSeat, targetOpponentTokenId)
+        if (result.state != state) {
+            handleEngineResult(result.state, result.effects)
+        }
+    }
+
+    fun onHumanUseSpecialAbility(targetTokenId: Int? = null) {
+        val state = _gameState.value ?: return
+        if (_isPaused.value || _isDiceRolling.value || state.currentPlayer.isAI) return
+        val result = engine.useSpecialModeAbility(state, targetTokenId)
+        if (result.state != state) {
+            handleEngineResult(result.state, result.effects)
         }
     }
 
@@ -165,6 +218,7 @@ class GameViewModel(
 
     fun onUndoMove() {
         val state = _gameState.value ?: return
+        if (_isDiceRolling.value) return
         val result = engine.undoLastMove(state)
         if (result.state != state) {
             soundManager.play(SoundEffect.BUTTON_TAP)
@@ -173,23 +227,50 @@ class GameViewModel(
         }
     }
 
-    private suspend fun performDiceRoll(state: GameState) {
-        _isDiceRolling.value = true
-        soundManager.play(SoundEffect.DICE_ROLL)
-        val rollDelay = when (preferences.value.animationIntensity) {
-            AnimationIntensity.FULL -> 420L
-            AnimationIntensity.REDUCED -> 220L
-            AnimationIntensity.MINIMAL -> 40L
-        }
-        delay(rollDelay)
-        _isDiceRolling.value = false
+    private suspend fun performAuthoritativeDiceRoll(state: GameState) {
+        if (state.phase != TurnPhase.WAITING_FOR_ROLL || state.currentPlayer.isEliminated) return
+        // Compute authoritative engine result FIRST — animation only reveals this result!
+        val authoritativeResult = engine.rollDice(state)
+        val targetRoll = authoritativeResult.state.lastRoll
 
-        val result = engine.rollDice(state)
-        handleEngineResult(result.state, result.effects)
+        _rollingTarget.value = targetRoll
+        _diceRollNonce.value += 1
+        _isDiceRolling.value = true
+
+        soundManager.play(SoundEffect.DICE_SHAKE)
+
+        val totalMs = when (preferences.value.animationIntensity) {
+            AnimationIntensity.FULL -> 860L
+            AnimationIntensity.REDUCED -> 440L
+            AnimationIntensity.MINIMAL -> 80L
+        }
+
+        if (totalMs > 120L) {
+            val tickDelays = listOf(0.14f, 0.16f, 0.20f, 0.24f, 0.26f)
+            tickDelays.forEachIndexed { idx, frac ->
+                delay((totalMs * frac).toLong())
+                if (!_isPaused.value && idx < 4) {
+                    soundManager.playDiceTick(idx)
+                }
+            }
+        } else {
+            delay(totalMs)
+        }
+
+        _isDiceRolling.value = false
+        _rollingTarget.value = null
+        _diceLandNonce.value += 1
+
+        soundManager.play(SoundEffect.DICE_LAND)
+        if (targetRoll != null && (targetRoll.hasSix || targetRoll.isDoubleDice)) {
+            soundManager.play(SoundEffect.DICE_SIX)
+        }
+
+        handleEngineResult(authoritativeResult.state, authoritativeResult.effects)
     }
 
-    private fun applyMove(state: GameState, owner: SeatColor, tokenId: Int) {
-        val result = engine.selectMove(state, owner, tokenId)
+    private fun applyMove(state: GameState, owner: SeatColor, tokenId: Int, exactMove: LegalMove? = null) {
+        val result = engine.selectMove(state, owner, tokenId, exactMove)
         handleEngineResult(result.state, result.effects)
     }
 
@@ -202,10 +283,13 @@ class GameViewModel(
         _gameState.value = newState
         dispatchEffects(effects)
         persistState(newState)
+        resetRushClockForState(newState)
 
         if (newState.phase == TurnPhase.GAME_OVER) {
             timerJob?.cancel()
+            rushTurnJob?.cancel()
             aiJob?.cancel()
+            _rushSecondsRemaining.value = null
             viewModelScope.launch {
                 prefsRepository.saveActiveMatchJson(null)
                 val summary = gameRepository.recordCompletedMatch(newState, _elapsedSeconds.value)
@@ -224,9 +308,13 @@ class GameViewModel(
                     soundManager.play(SoundEffect.CAPTURE)
                     showToast("CAPTURE! ${effect.attacker.defaultName} sent ${effect.defender.defaultName} back to base!")
                 }
+                is EngineEffect.PlayerEliminated -> {
+                    soundManager.play(SoundEffect.ELIMINATION)
+                    showToast("ELIMINATED! ${effect.seat.defaultName} lost all lives!")
+                }
                 is EngineEffect.ShieldBlockedCapture -> {
                     soundManager.play(SoundEffect.POWERUP)
-                    showToast("SHIELD BLOCKED the attack!")
+                    showToast("SHIELD BLOCKED the attack! (${effect.remainingHits} hit left)")
                 }
                 is EngineEffect.TokenEnteredHome -> {
                     soundManager.play(SoundEffect.HOME_ENTER)
@@ -239,6 +327,22 @@ class GameViewModel(
                 }
                 is EngineEffect.ChaosEventTriggered -> {
                     soundManager.play(SoundEffect.POWERUP)
+                }
+                is EngineEffect.AbilityGranted -> {
+                    soundManager.play(SoundEffect.POWERUP)
+                    showToast("${effect.seat.defaultName} received ${effect.ability.title}!")
+                }
+                is EngineEffect.AbilityUsed -> {
+                    soundManager.play(SoundEffect.POWERUP)
+                    showToast("${effect.seat.defaultName} used ${effect.ability.title}!")
+                }
+                is EngineEffect.BoardTransformed -> {
+                    soundManager.play(SoundEffect.POWERUP)
+                    showToast("${effect.type.title} shifted ${effect.count} tiles!")
+                }
+                is EngineEffect.SpecialMechanicTriggered -> {
+                    soundManager.play(if (effect.isHazard) SoundEffect.CAPTURE else SoundEffect.POWERUP)
+                    showToast("${effect.title}: ${effect.detail}")
                 }
                 is EngineEffect.MeteorHit -> {
                     soundManager.play(SoundEffect.CAPTURE)
@@ -266,43 +370,125 @@ class GameViewModel(
         _bannerToast.value = null
     }
 
+    private fun checkRushFastBonus(state: GameState): Boolean {
+        if (state.mode != GameMode.LUDO_RUSH) return false
+        val total = state.rulesConfig.rushTurnSeconds.coerceAtLeast(1)
+        val rem = _rushSecondsRemaining.value ?: total
+        return rem.toFloat() / total.toFloat() >= 0.4f
+    }
+
+    private fun resetRushClockForState(state: GameState) {
+        if (state.mode != GameMode.LUDO_RUSH || state.phase == TurnPhase.GAME_OVER) {
+            rushTurnJob?.cancel()
+            _rushSecondsRemaining.value = null
+            return
+        }
+        if (state.phase == TurnPhase.WAITING_FOR_ROLL || state.phase == TurnPhase.CHOOSING_MOVE) {
+            _rushSecondsRemaining.value = state.rulesConfig.rushTurnSeconds.coerceIn(8, 25)
+            startRushClockIfNeeded(state)
+        }
+    }
+
+    private fun startRushClockIfNeeded(state: GameState) {
+        if (state.mode != GameMode.LUDO_RUSH || state.phase == TurnPhase.GAME_OVER) return
+        rushTurnJob?.cancel()
+        rushTurnJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val cur = _gameState.value ?: break
+                if (cur.mode != GameMode.LUDO_RUSH || cur.phase == TurnPhase.GAME_OVER) break
+                if (_isPaused.value || _isDiceRolling.value || cur.currentPlayer.isAI) continue
+                val rem = (_rushSecondsRemaining.value ?: cur.rulesConfig.rushTurnSeconds) - 1
+                if (rem <= 0) {
+                    _rushSecondsRemaining.value = 0
+                    val timedOut = engine.handleRushTimeout(cur)
+                    handleEngineResult(timedOut.state, timedOut.effects)
+                    break
+                } else {
+                    _rushSecondsRemaining.value = rem
+                }
+            }
+        }
+    }
+
     private fun scheduleAiIfNeeded(state: GameState) {
         aiJob?.cancel()
         if (_isPaused.value || state.phase == TurnPhase.GAME_OVER) return
 
         val mult = preferences.value.animationIntensity.speedMultiplier
-        val stepDelay = (420L * mult).toLong().coerceAtLeast(80L)
+        val stepDelay = (380L * mult).toLong().coerceAtLeast(70L)
 
         if (state.phase == TurnPhase.PENDING_CHAOS_EVENT && state.currentPlayer.isAI) {
             aiJob = viewModelScope.launch {
-                delay((1100L * mult).toLong().coerceAtLeast(250L))
+                delay((950L * mult).toLong().coerceAtLeast(220L))
                 onConfirmChaosEvent()
             }
             return
         }
 
-        if (!state.currentPlayer.isAI) return
+        if (!state.currentPlayer.isAI || state.currentPlayer.isEliminated) return
 
         aiJob = viewModelScope.launch {
             delay(stepDelay)
-            when (state.phase) {
+            var workingState = state
+            when (workingState.phase) {
                 TurnPhase.WAITING_FOR_ROLL -> {
-                    performDiceRoll(state)
+                    val ai = AIFactory.forDifficulty(workingState.currentPlayer.aiDifficulty)
+                    // Check Chaos Lab ability first
+                    val abilityDecision = withContext(Dispatchers.Default) { ai.chooseAbilityUse(workingState) }
+                    if (abilityDecision != null) {
+                        val abRes = engine.useAbility(
+                            workingState,
+                            abilityDecision.targetTokenId,
+                            abilityDecision.targetOpponentSeat,
+                            abilityDecision.targetOpponentTokenId
+                        )
+                        if (abRes.state != workingState) {
+                            _gameState.value = abRes.state
+                            dispatchEffects(abRes.effects)
+                            persistState(abRes.state)
+                            workingState = abRes.state
+                            if (workingState.phase == TurnPhase.GAME_OVER) {
+                                handleEngineResult(workingState, emptyList())
+                                return@launch
+                            }
+                            delay(stepDelay)
+                        }
+                    }
+
+                    // Check Special Mode ability next
+                    val specialDecision = withContext(Dispatchers.Default) { ai.chooseSpecialAbilityUse(workingState) }
+                    if (specialDecision != null) {
+                        val spRes = engine.useSpecialModeAbility(workingState, specialDecision.targetTokenId)
+                        if (spRes.state != workingState) {
+                            _gameState.value = spRes.state
+                            dispatchEffects(spRes.effects)
+                            persistState(spRes.state)
+                            workingState = spRes.state
+                            if (workingState.phase == TurnPhase.GAME_OVER) {
+                                handleEngineResult(workingState, emptyList())
+                                return@launch
+                            }
+                            delay(stepDelay)
+                        }
+                    }
+
+                    performAuthoritativeDiceRoll(workingState)
                 }
                 TurnPhase.CHOOSING_MOVE -> {
                     val chosen = withContext(Dispatchers.Default) {
-                        AIFactory.forDifficulty(state.currentPlayer.aiDifficulty).chooseMove(state)
+                        AIFactory.forDifficulty(workingState.currentPlayer.aiDifficulty).chooseMove(workingState)
                     }
                     if (chosen != null) {
-                        applyMove(state, chosen.tokenOwner, chosen.tokenId)
+                        applyMove(workingState, chosen.tokenOwner, chosen.tokenId, chosen)
                     }
                 }
                 TurnPhase.DISTRIBUTING_LUCKY_SEVEN -> {
                     val tokenId = withContext(Dispatchers.Default) {
-                        AIFactory.forDifficulty(state.currentPlayer.aiDifficulty).chooseLuckySevenToken(state)
+                        AIFactory.forDifficulty(workingState.currentPlayer.aiDifficulty).chooseLuckySevenToken(workingState)
                     }
                     if (tokenId != null) {
-                        applyLuckySevenStep(state, tokenId)
+                        applyLuckySevenStep(workingState, tokenId)
                     }
                 }
                 else -> Unit
@@ -330,10 +516,19 @@ class GameViewModel(
         }
     }
 
+    private fun cancelTransientJobs() {
+        aiJob?.cancel()
+        rollJob?.cancel()
+        timerJob?.cancel()
+        rushTurnJob?.cancel()
+        _isDiceRolling.value = false
+        _rollingTarget.value = null
+        _rushSecondsRemaining.value = null
+    }
+
     override fun onCleared() {
         super.onCleared()
-        aiJob?.cancel()
-        timerJob?.cancel()
+        cancelTransientJobs()
     }
 
     class Factory(

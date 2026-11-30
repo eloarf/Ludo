@@ -35,7 +35,7 @@ class SpeedRules : ModeRules {
             state.tokensFor(player.seat).count { it.isFinished(boardSpec) } >= boardSpec.tokensPerPlayer
         } ?: return null
         return WinResult(
-            winnerSeat = winner.seat,
+            seat = winner.seat,
             winnerTeamId = null,
             reason = "${winner.name} blitzed the Speed Arena!"
         )

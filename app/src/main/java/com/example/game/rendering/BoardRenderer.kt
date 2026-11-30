@@ -28,11 +28,15 @@ import com.example.data.preferences.AnimationIntensity
 import com.example.game.engine.GameState
 import com.example.game.engine.TurnPhase
 import com.example.game.model.BoardTheme
+import com.example.game.model.BoardTransformType
+import com.example.game.model.DreamRuleType
 import com.example.game.model.GameMode
 import com.example.game.model.SeatColor
+import com.example.game.model.SpecialTileKind
 import com.example.game.model.TokenSkin
-import com.example.game.model.TokenState
 import com.example.game.model.TreasureKind
+import com.example.game.rules.RulesFactory
+import com.example.game.special.SpecialModeEngine
 import com.example.ui.theme.ArcadeNavy
 import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
@@ -76,31 +80,81 @@ private data class ThemeColors(
     val centerGlow: Color
 )
 
-private fun boardPalette(theme: BoardTheme): ThemeColors = when (theme) {
-    BoardTheme.NEON_ARCADE -> ThemeColors(
-        boardBg = ArcadeNavyDeep,
-        cellFill = Color(0xFF151E40),
-        cellStroke = Color(0xFF2B3B73),
-        centerGlow = NeonPurple
+private fun boardPalette(theme: BoardTheme, mode: GameMode): ThemeColors = when (mode) {
+    GameMode.GLITCH_WORLD -> ThemeColors(
+        boardBg = Color(0xFF070514),
+        cellFill = Color(0xFF10132C),
+        cellStroke = Color(0xFF00F0FF).copy(alpha = 0.45f),
+        centerGlow = Color(0xFF00F0FF)
     )
-    BoardTheme.CYBER_VIOLET -> ThemeColors(
-        boardBg = Color(0xFF120824),
-        cellFill = Color(0xFF211240),
-        cellStroke = Color(0xFF56289E),
-        centerGlow = NeonPink
-    )
-    BoardTheme.SOLAR_FLARE -> ThemeColors(
-        boardBg = Color(0xFF1A0D0A),
-        cellFill = Color(0xFF2B1712),
-        cellStroke = Color(0xFF6B321C),
+    GameMode.ELEMENTAL_WAR -> ThemeColors(
+        boardBg = Color(0xFF0C101B),
+        cellFill = Color(0xFF171E33),
+        cellStroke = Color(0xFF475680),
         centerGlow = ArcadeOrange
     )
-    BoardTheme.EMERALD_MATRIX -> ThemeColors(
-        boardBg = Color(0xFF061612),
-        cellFill = Color(0xFF0D2620),
-        cellStroke = Color(0xFF1B5947),
+    GameMode.COSMIC_CHAOS -> ThemeColors(
+        boardBg = Color(0xFF040715),
+        cellFill = Color(0xFF0E1535),
+        cellStroke = Color(0xFF4F3DA8),
+        centerGlow = ElectricBlue
+    )
+    GameMode.KING_OF_THE_BOARD -> ThemeColors(
+        boardBg = Color(0xFF120E09),
+        cellFill = Color(0xFF241C11),
+        cellStroke = GoldCoin.copy(alpha = 0.5f),
+        centerGlow = GoldCoin
+    )
+    GameMode.ABSOLUTE_MADNESS -> ThemeColors(
+        boardBg = Color(0xFF170622),
+        cellFill = Color(0xFF290F3D),
+        cellStroke = NeonPink.copy(alpha = 0.55f),
+        centerGlow = NeonPink
+    )
+    GameMode.HAUNTED_LUDO -> ThemeColors(
+        boardBg = Color(0xFF090814),
+        cellFill = Color(0xFF17132A),
+        cellStroke = Color(0xFF5D468A),
+        centerGlow = Color(0xFF8A6BFF)
+    )
+    GameMode.LUDO_RUSH -> ThemeColors(
+        boardBg = Color(0xFF07121E),
+        cellFill = Color(0xFF0F2236),
+        cellStroke = ElectricBlue.copy(alpha = 0.55f),
         centerGlow = LimeGreen
     )
+    GameMode.DREAM_LOGIC -> ThemeColors(
+        boardBg = Color(0xFF110C22),
+        cellFill = Color(0xFF1E173B),
+        cellStroke = Color(0xFFB388FF).copy(alpha = 0.5f),
+        centerGlow = Color(0xFFE0B0FF)
+    )
+    else -> when (theme) {
+        BoardTheme.NEON_ARCADE -> ThemeColors(
+            boardBg = ArcadeNavyDeep,
+            cellFill = Color(0xFF151E40),
+            cellStroke = Color(0xFF2B3B73),
+            centerGlow = NeonPurple
+        )
+        BoardTheme.CYBER_VIOLET -> ThemeColors(
+            boardBg = Color(0xFF120824),
+            cellFill = Color(0xFF211240),
+            cellStroke = Color(0xFF56289E),
+            centerGlow = NeonPink
+        )
+        BoardTheme.SOLAR_FLARE -> ThemeColors(
+            boardBg = Color(0xFF1A0D0A),
+            cellFill = Color(0xFF2B1712),
+            cellStroke = Color(0xFF6B321C),
+            centerGlow = ArcadeOrange
+        )
+        BoardTheme.EMERALD_MATRIX -> ThemeColors(
+            boardBg = Color(0xFF061612),
+            cellFill = Color(0xFF0D2620),
+            cellStroke = Color(0xFF1B5947),
+            centerGlow = LimeGreen
+        )
+    }
 }
 
 @Composable
@@ -113,8 +167,9 @@ fun BoardRenderer(
     modifier: Modifier = Modifier
 ) {
     val spec = state.boardSpec
+    val rules = RulesFactory.forMode(state.mode)
     val gridN = BoardCoordinates.gridSize(spec)
-    val palette = boardPalette(boardTheme)
+    val palette = boardPalette(boardTheme, state.mode)
 
     val infiniteTransition = rememberInfiniteTransition(label = "board_pulse")
     val pulseRaw by infiniteTransition.animateFloat(
@@ -130,13 +185,16 @@ fun BoardRenderer(
 
     val animDuration = (240 * animationIntensity.speedMultiplier).toInt().coerceAtLeast(16)
 
+    // Hide tokens belonging to eliminated players
+    val visibleTokens = state.tokens.filter { !state.playerFor(it.owner).isEliminated }
+
     // Group tokens sharing a logical coordinate for clean visual stacking offsets
-    val groupedPositions = state.tokens.groupBy { token ->
+    val groupedPositions = visibleTokens.groupBy { token ->
         val p = BoardCoordinates.tokenNormalizedPosition(token, spec)
         "${(p.x * 1000).toInt()}_${(p.y * 1000).toInt()}"
     }
 
-    val animatedOffsets = state.tokens.associate { token ->
+    val animatedOffsets = visibleTokens.associate { token ->
         val basePos = BoardCoordinates.tokenNormalizedPosition(token, spec)
         val groupKey = "${(basePos.x * 1000).toInt()}_${(basePos.y * 1000).toInt()}"
         val peers = groupedPositions[groupKey].orEmpty()
@@ -157,7 +215,6 @@ fun BoardRenderer(
         (token.owner to token.id) to animPos
     }
 
-    // Legal move lookup
     val movableSet: Set<Pair<SeatColor, Int>> = when (state.phase) {
         TurnPhase.CHOOSING_MOVE -> state.legalMoves.map { it.tokenOwner to it.tokenId }.toSet()
         TurnPhase.DISTRIBUTING_LUCKY_SEVEN -> {
@@ -169,6 +226,10 @@ fun BoardRenderer(
         }
         else -> emptySet()
     }
+
+    val specialTileByIdx = state.specialState.specialTiles.associateBy { it.trackIndex }
+    val transformByIdx = state.transformedTiles.associateBy { it.trackIndex }
+    val zoneByIdx = state.specialState.controlZones.associateBy { it.trackIndex }
 
     Canvas(
         modifier = modifier
@@ -184,8 +245,7 @@ fun BoardRenderer(
                     val cellPx = boardSide / gridN.toFloat()
                     val hitRadius = cellPx * 0.95f
 
-                    // Prefer tapping movable tokens nearest to the touch point
-                    val candidate = state.tokens
+                    val candidate = visibleTokens
                         .filter { (it.owner to it.id) in movableSet }
                         .map { tok ->
                             val norm = animatedOffsets[tok.owner to tok.id] ?: BoardCoordinates.tokenNormalizedPosition(tok, spec)
@@ -217,6 +277,7 @@ fun BoardRenderer(
 
         // 3. Draw Main Track Tiles
         val trackCount = spec.trackLength
+        val isChaosOrMadness = state.mode == GameMode.CHAOS || state.mode == GameMode.ABSOLUTE_MADNESS
         for (idx in 0 until trackCount) {
             val centerNorm = BoardCoordinates.trackTileNormalized(idx, spec)
             val cx = centerNorm.x * boardSide
@@ -227,19 +288,44 @@ fun BoardRenderer(
             val startOwner = SeatColor.entries.firstOrNull { seat ->
                 (if (spec.isSpeedBoard) seat.speedStartIndex else seat.standardStartIndex) == idx
             }
-            val isSafe = state.rulesConfig.safeSquaresEnabled && idx in spec.safeTrackIndices
-            val isBoost = state.mode == GameMode.SPEED && idx in spec.boostTrackIndices
-            val isPortal = state.mode == GameMode.CHAOS && idx in spec.portalTrackIndices
+            val isSafe = rules.isSafeSquare(idx, state)
+            val isBoost = (state.mode == GameMode.SPEED || state.mode == GameMode.LUDO_RUSH) && idx in spec.boostTrackIndices
+            val isPortal = isChaosOrMadness && state.rulesConfig.chaosLab.teleportationEnabled && idx in spec.portalTrackIndices
+            val transform = transformByIdx[idx]
+            val specialTile = specialTileByIdx[idx]
+            val zone = zoneByIdx[idx]
 
             val fill = when {
+                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> Color(0xFF04040A)
+                zone != null -> (zone.ownerSeat?.let { seatAccentColor(it) } ?: GoldCoin).copy(alpha = if (zone.isCrown) 0.36f else 0.24f)
+                transform?.type == BoardTransformType.SAFE_SANCTUARY -> GoldCoin.copy(alpha = 0.25f)
+                transform?.type == BoardTransformType.HYPER_BOOST -> LimeGreen.copy(alpha = 0.26f)
+                specialTile?.kind == SpecialTileKind.HOLY_GROUND -> LimeGreen.copy(alpha = 0.24f)
+                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> NeonPurple.copy(alpha = 0.28f)
+                specialTile?.kind == SpecialTileKind.WORMHOLE_ALPHA -> ElectricBlue.copy(alpha = 0.3f)
+                specialTile?.kind == SpecialTileKind.WORMHOLE_BETA -> NeonPink.copy(alpha = 0.3f)
+                specialTile?.kind == SpecialTileKind.GRAVITY_WELL -> ArcadeOrange.copy(alpha = 0.28f)
                 startOwner != null -> seatAccentColor(startOwner).copy(alpha = 0.35f)
                 isBoost -> ElectricBlue.copy(alpha = 0.25f)
                 isPortal -> NeonPurple.copy(alpha = 0.28f)
                 else -> palette.cellFill
             }
             val border = when {
+                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> CrimsonAlert.copy(alpha = 0.7f)
+                zone != null -> zone.ownerSeat?.let { seatAccentColor(it) } ?: GoldCoin
+                transform?.type == BoardTransformType.SAFE_SANCTUARY -> GoldCoin
+                transform?.type == BoardTransformType.HYPER_BOOST -> LimeGreen
+                specialTile?.kind == SpecialTileKind.HOLY_GROUND -> LimeGreen
+                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> Color(0xFF9C4DFF)
+                specialTile?.kind == SpecialTileKind.WORMHOLE_ALPHA -> ElectricBlue
+                specialTile?.kind == SpecialTileKind.WORMHOLE_BETA -> NeonPink
+                specialTile?.kind == SpecialTileKind.GRAVITY_WELL -> ArcadeOrange
+                specialTile?.kind == SpecialTileKind.GLITCH_PORTAL -> Color(0xFF00F0FF)
+                specialTile?.kind == SpecialTileKind.GLITCH_UNSTABLE -> NeonPink
+                specialTile?.kind == SpecialTileKind.SPIRIT_GATE -> Color(0xFF26FFE6)
+                specialTile?.kind == SpecialTileKind.DREAM_NODE -> Color(0xFFD5A8FF)
                 startOwner != null -> seatAccentColor(startOwner)
-                isSafe -> GoldCoin.copy(alpha = 0.7f)
+                isSafe -> GoldCoin.copy(alpha = 0.75f)
                 isBoost -> ElectricBlue
                 isPortal -> NeonPurple
                 else -> palette.cellStroke
@@ -256,23 +342,20 @@ fun BoardRenderer(
                 topLeft = topLeft,
                 size = tileSize,
                 cornerRadius = CornerRadius(cell * 0.16f, cell * 0.16f),
-                style = Stroke(width = cell * 0.04f)
+                style = Stroke(width = if (zone != null || specialTile != null) cell * 0.06f else cell * 0.04f)
             )
 
-            // Safe Star glyph
             if (isSafe) {
-                drawStarGlyph(Offset(cx, cy), radius = cell * 0.24f, color = GoldCoin.copy(alpha = 0.85f))
+                drawStarGlyph(Offset(cx, cy), radius = cell * 0.22f, color = GoldCoin.copy(alpha = 0.85f))
             }
-            // Speed Boost chevron
-            if (isBoost) {
+            if (isBoost || transform?.type == BoardTransformType.HYPER_BOOST) {
                 drawCircle(
-                    color = ElectricBlue.copy(alpha = 0.75f),
-                    radius = cell * 0.22f,
+                    color = (if (transform != null) LimeGreen else ElectricBlue).copy(alpha = 0.8f),
+                    radius = cell * 0.24f,
                     center = Offset(cx, cy),
                     style = Stroke(width = cell * 0.06f)
                 )
             }
-            // Chaos Portal ring
             if (isPortal) {
                 drawCircle(
                     color = NeonPink.copy(alpha = 0.55f + 0.3f * pulse),
@@ -280,6 +363,44 @@ fun BoardRenderer(
                     center = Offset(cx, cy),
                     style = Stroke(width = cell * 0.05f)
                 )
+            }
+            if (zone != null) {
+                drawDiamond(
+                    Offset(cx, cy),
+                    radius = if (zone.isCrown) cell * 0.28f else cell * 0.2f,
+                    color = (zone.ownerSeat?.let { seatAccentColor(it) } ?: GoldCoin).copy(alpha = 0.7f + 0.25f * pulse)
+                )
+            }
+            if (specialTile != null) {
+                when (specialTile.kind) {
+                    SpecialTileKind.GLITCH_VOID -> {
+                        val d = cell * 0.22f
+                        drawLine(CrimsonAlert, Offset(cx - d, cy - d), Offset(cx + d, cy + d), strokeWidth = cell * 0.06f)
+                        drawLine(CrimsonAlert, Offset(cx + d, cy - d), Offset(cx - d, cy + d), strokeWidth = cell * 0.06f)
+                    }
+                    SpecialTileKind.WORMHOLE_ALPHA, SpecialTileKind.WORMHOLE_BETA,
+                    SpecialTileKind.GLITCH_PORTAL, SpecialTileKind.SPIRIT_GATE -> {
+                        drawCircle(
+                            color = border.copy(alpha = 0.55f + 0.35f * pulse),
+                            radius = cell * 0.27f,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = cell * 0.055f)
+                        )
+                    }
+                    SpecialTileKind.GRAVITY_WELL, SpecialTileKind.HAUNTED_GHOST, SpecialTileKind.GLITCH_UNSTABLE -> {
+                        drawCircle(
+                            color = border.copy(alpha = 0.45f + 0.4f * pulse),
+                            radius = cell * 0.25f,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = cell * 0.05f)
+                        )
+                    }
+                    SpecialTileKind.DREAM_NODE -> {
+                        val activeShift = state.specialState.activeDreamRule == DreamRuleType.DREAM_SHIFT
+                        drawDiamond(Offset(cx, cy), cell * 0.22f, border.copy(alpha = if (activeShift) 0.9f else 0.55f))
+                    }
+                    else -> Unit
+                }
             }
         }
 
@@ -307,10 +428,10 @@ fun BoardRenderer(
             }
         }
 
-        // 5. Draw Center Home Vortex (4 colored triangles)
+        // 5. Draw Center Home Vortex
         drawCenterHomeTriangles(spec.isSpeedBoard, cell, palette.centerGlow)
 
-        // 6. Draw Treasure Tiles (Treasure Hunt)
+        // 6. Draw Treasure Tiles
         if (state.mode == GameMode.TREASURE_HUNT) {
             for (treasure in state.treasures) {
                 if (treasure.collected) continue
@@ -331,7 +452,7 @@ fun BoardRenderer(
             }
         }
 
-        // 7. Draw Active Meteors (Chaos Mode)
+        // 7. Draw Active Meteors
         for (meteor in state.meteors) {
             val norm = BoardCoordinates.trackTileNormalized(meteor.trackIndex, spec)
             val center = Offset(norm.x * boardSide, norm.y * boardSide)
@@ -348,15 +469,14 @@ fun BoardRenderer(
             )
         }
 
-        // 8. Draw Tokens (non-movable first, then movable on top for clarity!)
-        val sortedTokens = state.tokens.sortedBy { if ((it.owner to it.id) in movableSet) 1 else 0 }
+        // 8. Draw Tokens
+        val sortedTokens = visibleTokens.sortedBy { if ((it.owner to it.id) in movableSet) 1 else 0 }
         for (token in sortedTokens) {
             val isMovable = (token.owner to token.id) in movableSet
             val norm = animatedOffsets[token.owner to token.id] ?: BoardCoordinates.tokenNormalizedPosition(token, spec)
             val center = Offset(norm.x * boardSide, norm.y * boardSide)
-            val baseRadius = if (spec.isSpeedBoard) cell * 0.36f else cell * 0.36f
+            val baseRadius = cell * 0.36f
 
-            // Pulsing legal-move ring
             if (isMovable) {
                 drawCircle(
                     color = Color.White.copy(alpha = 0.35f + 0.55f * pulse),
@@ -366,13 +486,28 @@ fun BoardRenderer(
                 )
             }
 
-            // Shield aura
             if (token.hasShield) {
                 drawCircle(
                     color = ElectricBlue.copy(alpha = 0.85f),
                     radius = baseRadius * 1.24f,
                     center = center,
                     style = Stroke(width = cell * 0.07f)
+                )
+                if (token.shieldHitsRemaining > 1) {
+                    drawCircle(
+                        color = GoldCoin.copy(alpha = 0.85f),
+                        radius = baseRadius * 1.38f,
+                        center = center,
+                        style = Stroke(width = cell * 0.045f)
+                    )
+                }
+            }
+
+            if (SpecialModeEngine.hasStoneGuard(state, token.owner, token.id)) {
+                drawPath(
+                    polygonPath(center, baseRadius * 1.34f, sides = 6),
+                    color = GoldCoin.copy(alpha = 0.9f),
+                    style = Stroke(width = cell * 0.065f)
                 )
             }
 
@@ -410,7 +545,7 @@ private fun DrawScope.drawCornerBases(
         SeatColor.ORANGE to Offset(if (isSpeed) 6f * cell else 9f * cell, if (isSpeed) 6f * cell else 9f * cell)
     )
     val boxPx = boxCells * cell
-    val activeSeats = state.players.map { it.seat }.toSet()
+    val activeSeats = state.activePlayers().map { it.seat }.toSet()
     val currentTurnSeat = state.currentPlayer.seat
 
     for ((seat, origin) in cornerMap) {
@@ -422,7 +557,7 @@ private fun DrawScope.drawCornerBases(
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    dark.copy(alpha = if (isActiveSeat) 0.88f else 0.35f),
+                    dark.copy(alpha = if (isActiveSeat) 0.88f else 0.22f),
                     palette.cellFill
                 ),
                 start = origin,
@@ -434,15 +569,14 @@ private fun DrawScope.drawCornerBases(
         )
 
         drawRoundRect(
-            color = if (isCurrentTurn) Color.White else accent.copy(alpha = if (isActiveSeat) 0.9f else 0.35f),
+            color = if (isCurrentTurn) Color.White else accent.copy(alpha = if (isActiveSeat) 0.9f else 0.25f),
             topLeft = origin + Offset(cell * 0.08f, cell * 0.08f),
             size = Size(boxPx - cell * 0.16f, boxPx - cell * 0.16f),
             cornerRadius = CornerRadius(cell * 0.55f, cell * 0.55f),
             style = Stroke(width = if (isCurrentTurn) cell * 0.11f else cell * 0.05f)
         )
 
-        // Inner base token pads
-        val slotCount = if (isSpeed) 1 else 4
+        val slotCount = state.boardSpec.tokensPerPlayer
         for (i in 0 until slotCount) {
             val slotNorm = BoardCoordinates.baseSlotNormalized(seat, i, state.boardSpec)
             val c = Offset(slotNorm.x * size.minDimension, slotNorm.y * size.minDimension)
@@ -452,7 +586,7 @@ private fun DrawScope.drawCornerBases(
                 center = c
             )
             drawCircle(
-                color = accent.copy(alpha = 0.7f),
+                color = accent.copy(alpha = if (isActiveSeat) 0.7f else 0.25f),
                 radius = cell * 0.48f,
                 center = c,
                 style = Stroke(width = cell * 0.05f)
@@ -515,7 +649,6 @@ private fun DrawScope.drawStyledToken(
     val mainColor = seatAccentColor(seat)
     val darkColor = seatDarkColor(seat)
 
-    // Soft drop shadow
     drawCircle(
         color = Color.Black.copy(alpha = 0.45f),
         radius = radius * 1.05f,

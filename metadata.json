@@ -1,6 +1,6 @@
 {
   "name": "Ludo Chaos",
-  "description": "Arcade Ludo board game with five distinct modes (Classic, Chaos, Speed, Treasure Hunt, Team Battle), offline AI opponents, custom Canvas board, local multiplayer, and full progression.",
+  "description": "Offline-first arcade Ludo game by Fraole with 5 core modes, Chaos Lab custom ruleset studio, 8 Special Worlds (Glitch, Elemental, Cosmic, King of the Board, Absolute Madness, Haunted, Ludo Rush, Dream Logic), strategic AI, custom Canvas board, and tactile dice.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -21,6 +21,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,9 +45,11 @@ import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -54,7 +58,10 @@ fun SettingsScreen(
     onUpdateDisplayName: (String) -> Unit,
     onSetSoundEnabled: (Boolean) -> Unit,
     onSetMusicEnabled: (Boolean) -> Unit,
+    onSetSfxVolume: (Float) -> Unit,
+    onSetMusicVolume: (Float) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
+    onSetCommentaryEnabled: (Boolean) -> Unit,
     onSetAnimationIntensity: (AnimationIntensity) -> Unit,
     onSetDefaultAiDifficulty: (AIDifficulty) -> Unit,
     onSetDefaultPlayerCount: (Int) -> Unit,
@@ -65,7 +72,11 @@ fun SettingsScreen(
     var nameInput by remember(profile.displayName) { mutableStateOf(profile.displayName) }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    ArcadeBackground(modifier = Modifier.fillMaxSize()) {
+    ArcadeBackground(
+        modifier = Modifier.fillMaxSize(),
+        style = preferences.cosmetics.backgroundStyle,
+        animationIntensity = preferences.animationIntensity
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -107,8 +118,25 @@ fun SettingsScreen(
                         Text("Audio & Feedback", style = MaterialTheme.typography.titleMedium, color = NeonPink)
                         Spacer(Modifier.height(6.dp))
                         SettingSwitchRow("Sound Effects", preferences.soundEnabled, onSetSoundEnabled)
+                        if (preferences.soundEnabled) {
+                            VolumeSliderRow(
+                                label = "SFX Volume",
+                                value = preferences.sfxVolume,
+                                accentColor = NeonPink,
+                                onValueChange = onSetSfxVolume
+                            )
+                        }
                         SettingSwitchRow("Arcade Music Loop", preferences.musicEnabled, onSetMusicEnabled)
+                        if (preferences.musicEnabled) {
+                            VolumeSliderRow(
+                                label = "Music Volume",
+                                value = preferences.musicVolume,
+                                accentColor = ElectricBlue,
+                                onValueChange = onSetMusicVolume
+                            )
+                        }
                         SettingSwitchRow("Haptic Feedback", preferences.hapticsEnabled, onSetHapticsEnabled)
+                        SettingSwitchRow("Match Commentary", preferences.commentaryEnabled, onSetCommentaryEnabled)
                     }
 
                     ArcadeCard {
@@ -224,3 +252,44 @@ private fun SettingSwitchRow(
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
+
+@Composable
+private fun VolumeSliderRow(
+    label: String,
+    value: Float,
+    accentColor: androidx.compose.ui.graphics.Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, top = 2.dp, bottom = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+            Text(
+                text = "${(value * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = accentColor
+            )
+        }
+        Slider(
+            value = value.coerceIn(0f, 1f),
+            onValueChange = onValueChange,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = LimeGreen.copy(alpha = 0.16f)
+            )
+        )
+    }
+}
+

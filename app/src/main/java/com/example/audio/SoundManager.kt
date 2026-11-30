@@ -8,8 +8,13 @@ import com.example.R
 
 enum class SoundEffect {
     DICE_ROLL,
+    DICE_SHAKE,
+    DICE_TICK,
+    DICE_LAND,
+    DICE_SIX,
     TOKEN_MOVE,
     CAPTURE,
+    ELIMINATION,
     POWERUP,
     TREASURE,
     HOME_ENTER,
@@ -40,13 +45,18 @@ class SoundManager(private val context: Context) {
             .build()
 
         val pool = SoundPool.Builder()
-            .setMaxStreams(6)
+            .setMaxStreams(8)
             .setAudioAttributes(attrs)
             .build()
 
         soundIds[SoundEffect.DICE_ROLL] = pool.load(context, R.raw.sfx_dice_roll, 1)
+        soundIds[SoundEffect.DICE_SHAKE] = pool.load(context, R.raw.sfx_dice_shake, 1)
+        soundIds[SoundEffect.DICE_TICK] = pool.load(context, R.raw.sfx_dice_tick, 1)
+        soundIds[SoundEffect.DICE_LAND] = pool.load(context, R.raw.sfx_dice_land, 1)
+        soundIds[SoundEffect.DICE_SIX] = pool.load(context, R.raw.sfx_dice_six, 1)
         soundIds[SoundEffect.TOKEN_MOVE] = pool.load(context, R.raw.sfx_token_move, 1)
         soundIds[SoundEffect.CAPTURE] = pool.load(context, R.raw.sfx_capture, 1)
+        soundIds[SoundEffect.ELIMINATION] = pool.load(context, R.raw.sfx_elimination, 1)
         soundIds[SoundEffect.POWERUP] = pool.load(context, R.raw.sfx_powerup, 1)
         soundIds[SoundEffect.TREASURE] = pool.load(context, R.raw.sfx_treasure, 1)
         soundIds[SoundEffect.HOME_ENTER] = pool.load(context, R.raw.sfx_home_enter, 1)
@@ -55,10 +65,16 @@ class SoundManager(private val context: Context) {
         soundPool = pool
     }
 
-    fun play(effect: SoundEffect) {
+    fun play(effect: SoundEffect, rate: Float = 1.0f, volume: Float = 0.85f) {
         if (!soundEnabled) return
         val id = soundIds[effect] ?: return
-        soundPool?.play(id, 0.85f, 0.85f, 1, 0, 1.0f)
+        soundPool?.play(id, volume, volume, 1, 0, rate.coerceIn(0.6f, 1.5f))
+    }
+
+    fun playDiceTick(stepIndex: Int) {
+        if (!soundEnabled) return
+        val rate = 0.9f + ((stepIndex % 4) * 0.08f)
+        play(SoundEffect.DICE_TICK, rate = rate, volume = 0.55f)
     }
 
     private fun startMusicIfNeeded() {

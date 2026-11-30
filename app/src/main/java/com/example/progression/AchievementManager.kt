@@ -36,7 +36,7 @@ object AchievementManager {
         awardIf(AchievementId.HAT_TRICK, context.currentWinStreak >= 3)
         awardIf(AchievementId.CAPTURE_HUNTER, context.totalCapturesLifetime >= 10)
         awardIf(AchievementId.CAPTURE_LEGEND, context.totalCapturesLifetime >= 25)
-        awardIf(AchievementId.CHAOS_SURVIVOR, context.humanWon && state.mode == GameMode.CHAOS)
+        awardIf(AchievementId.CHAOS_SURVIVOR, context.humanWon && (state.mode == GameMode.CHAOS || state.mode == GameMode.ABSOLUTE_MADNESS))
         awardIf(AchievementId.SPEED_DEMON, context.humanWon && state.mode == GameMode.SPEED && state.moveCount <= 40)
         awardIf(AchievementId.TREASURE_TYCOON, context.humanWon && state.mode == GameMode.TREASURE_HUNT && (winner?.coins ?: 0) >= 150)
         awardIf(AchievementId.TEAM_CAPTAIN, context.humanWon && state.mode == GameMode.TEAM_BATTLE)

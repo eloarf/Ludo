@@ -11,9 +11,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.game.model.AIDifficulty
 import com.example.game.model.BoardTheme
 import com.example.game.model.ChaosFrequency
+import com.example.game.model.ChaosLabConfig
+import com.example.game.model.ChaosLabPreset
 import com.example.game.model.CosmeticSelection
 import com.example.game.model.DiceStyle
 import com.example.game.model.TokenSkin
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -25,6 +29,11 @@ enum class AnimationIntensity(val label: String, val speedMultiplier: Float) {
     MINIMAL("Instant", 0.1f)
 }
 
+@JsonClass(generateAdapter = true)
+data class ChaosPresetStore(
+    val presets: List<ChaosLabPreset> = emptyList()
+)
+
 data class UserPreferences(
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = false,
@@ -34,10 +43,29 @@ data class UserPreferences(
     val defaultPlayerCount: Int = 4,
     val defaultChaosFrequency: ChaosFrequency = ChaosFrequency.MEDIUM,
     val cosmetics: CosmeticSelection = CosmeticSelection(),
-    val savedMatchJson: String? = null
-)
+    val savedMatchJson: String? = null,
+    val chaosPresets: List<ChaosLabPreset> = listOf(defaultFraolePreset()),
+    val selectedChaosPresetId: String = ChaosLabConfig.DEFAULT_PRESET_ID
+) {
+    val activeChaosConfig: ChaosLabConfig
+        get() = chaosPresets.firstOrNull { it.id == selectedChaosPresetId }?.config
+            ?: chaosPresets.firstOrNull()?.config
+            ?: ChaosLabConfig.fraolesDefault()
+
+    companion object {
+        fun defaultFraolePreset(): ChaosLabPreset = ChaosLabPreset(
+            id = ChaosLabConfig.DEFAULT_PRESET_ID,
+            name = ChaosLabConfig.DEFAULT_PRESET_NAME,
+            config = ChaosLabConfig.fraolesDefault(),
+            isBuiltIn = true
+        )
+    }
+}
 
 class UserPreferencesRepository(private val context: Context) {
+
+    private val moshi = Moshi.Builder().build()
+    private val presetStoreAdapter = moshi.adapter(ChaosPresetStore::class.java)
 
     private object Keys {
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
@@ -51,9 +79,19 @@ class UserPreferencesRepository(private val context: Context) {
         val TOKEN_SKIN = stringPreferencesKey("token_skin")
         val DICE_STYLE = stringPreferencesKey("dice_style")
         val SAVED_MATCH_JSON = stringPreferencesKey("saved_match_json")
+        val CHAOS_PRESETS_JSON = stringPreferencesKey("chaos_presets_json")
+        val SELECTED_CHAOS_PRESET_ID = stringPreferencesKey("selected_chaos_preset_id")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val rawPresets = prefs[Keys.CHAOS_PRESETS_JSON]?.let { json ->
+            runCatching { presetStoreAdapter.fromJson(json)?.presets }.getOrNull()
+        }.orEmpty()
+        val normalizedPresets = normalizePresets(rawPresets)
+        val selectedId = prefs[Keys.SELECTED_CHAOS_PRESET_ID]
+            ?.takeIf { id -> normalizedPresets.any { it.id == id } }
+            ?: ChaosLabConfig.DEFAULT_PRESET_ID
+
         UserPreferences(
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: false,
@@ -73,7 +111,9 @@ class UserPreferencesRepository(private val context: Context) {
                 diceStyle = prefs[Keys.DICE_STYLE]?.let { runCatching { DiceStyle.valueOf(it) }.getOrNull() }
                     ?: DiceStyle.ARCADE_GLOW
             ),
-            savedMatchJson = prefs[Keys.SAVED_MATCH_JSON]
+            savedMatchJson = prefs[Keys.SAVED_MATCH_JSON],
+            chaosPresets = normalizedPresets,
+            selectedChaosPresetId = selectedId
         )
     }
 
@@ -122,5 +162,48 @@ class UserPreferencesRepository(private val context: Context) {
             if (json == null) prefs.remove(Keys.SAVED_MATCH_JSON)
             else prefs[Keys.SAVED_MATCH_JSON] = json
         }
+    }
+
+    suspend fun selectChaosPreset(presetId: String) {
+        context.dataStore.edit { it[Keys.SELECTED_CHAOS_PRESET_ID] = presetId }
+    }
+
+    suspend fun saveChaosPreset(preset: ChaosLabPreset) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.CHAOS_PRESETS_JSON]?.let { json ->
+                runCatching { presetStoreAdapter.fromJson(json)?.presets }.getOrNull()
+            }.orEmpty()
+            val cleaned = preset.copy(
+                name = preset.name.trim().ifBlank { "Custom Chaos" }.take(28),
+                config = preset.config.copy(
+                    presetId = preset.id,
+                    presetName = preset.name.trim().ifBlank { "Custom Chaos" }.take(28)
+                )
+            )
+            val replaced = current.filterNot { it.id == cleaned.id } + cleaned
+            val normalized = normalizePresets(replaced)
+            prefs[Keys.CHAOS_PRESETS_JSON] = presetStoreAdapter.toJson(ChaosPresetStore(normalized))
+            prefs[Keys.SELECTED_CHAOS_PRESET_ID] = cleaned.id
+        }
+    }
+
+    suspend fun deleteChaosPreset(presetId: String) {
+        if (presetId == ChaosLabConfig.DEFAULT_PRESET_ID) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.CHAOS_PRESETS_JSON]?.let { json ->
+                runCatching { presetStoreAdapter.fromJson(json)?.presets }.getOrNull()
+            }.orEmpty()
+            val filtered = normalizePresets(current.filterNot { it.id == presetId })
+            prefs[Keys.CHAOS_PRESETS_JSON] = presetStoreAdapter.toJson(ChaosPresetStore(filtered))
+            if (prefs[Keys.SELECTED_CHAOS_PRESET_ID] == presetId) {
+                prefs[Keys.SELECTED_CHAOS_PRESET_ID] = ChaosLabConfig.DEFAULT_PRESET_ID
+            }
+        }
+    }
+
+    private fun normalizePresets(existing: List<ChaosLabPreset>): List<ChaosLabPreset> {
+        val defaultPreset = UserPreferences.defaultFraolePreset()
+        val customs = existing.filter { it.id != ChaosLabConfig.DEFAULT_PRESET_ID }
+        return listOf(defaultPreset) + customs
     }
 }

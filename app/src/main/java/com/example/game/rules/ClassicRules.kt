@@ -19,19 +19,27 @@ open class ClassicRules : ModeRules {
     override fun isTeammate(a: PlayerState, b: PlayerState): Boolean = a.seat == b.seat
 
     override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, config: RulesConfig): Boolean {
+        if (defender.isEliminated || attacker.isEliminated) return false
         if (isTeammate(attacker, defender)) return false
         if (isSafeSquare(trackIndex, config)) return false
+        return true
+    }
+
+    override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, state: GameState): Boolean {
+        if (defender.isEliminated || attacker.isEliminated) return false
+        if (isTeammate(attacker, defender)) return false
+        if (isSafeSquare(trackIndex, state)) return false
         return true
     }
 
     override fun supportsUndo(config: RulesConfig): Boolean = config.allowUndoInClassic
 
     override fun checkVictory(state: GameState): WinResult? {
-        val winner = state.players.firstOrNull { player ->
+        val winner = state.activePlayers().firstOrNull { player ->
             state.tokensFor(player.seat).count { it.isFinished(boardSpec) } >= boardSpec.tokensPerPlayer
         } ?: return null
         return WinResult(
-            winnerSeat = winner.seat,
+            seat = winner.seat,
             winnerTeamId = null,
             reason = "${winner.name} brought all ${boardSpec.tokensPerPlayer} tokens home!"
         )
