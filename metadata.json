@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Chaos",
+  "description": "Arcade Ludo board game with five distinct modes (Classic, Chaos, Speed, Treasure Hunt, Team Battle), offline AI opponents, custom Canvas board, local multiplayer, and full progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
