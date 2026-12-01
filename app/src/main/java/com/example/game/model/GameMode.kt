@@ -176,45 +176,119 @@ enum class GameMode(
     }
 }
 
+enum class CosmeticCollection(val title: String) {
+    NEON_ARCADE("Neon Arcade Collection"),
+    CANDY_DREAM("Candy Dream Collection"),
+    GALAXY_COSMOS("Galaxy Cosmos Collection"),
+    ROYAL_CHAOS("Royal Chaos Collection")
+}
+
 enum class BoardTheme(
     val id: String,
     val title: String,
     val subtitle: String,
-    val unlockLevel: Int
+    val unlockLevel: Int,
+    val collection: CosmeticCollection = CosmeticCollection.NEON_ARCADE,
+    val requiredAchievementId: String? = null
 ) {
-    NEON_ARCADE("neon_arcade", "Neon Arcade", "Deep navy & electric neon grid", 1),
-    CYBER_VIOLET("cyber_violet", "Cyber Violet", "Ultraviolet synthwave arena", 2),
-    SOLAR_FLARE("solar_flare", "Solar Flare", "Volcanic amber & crimson core", 4),
-    EMERALD_MATRIX("emerald_matrix", "Emerald Matrix", "Cybernetic lime & obsidian", 6)
+    NEON_ARCADE("neon_arcade", "Neon Arcade", "Deep navy & electric neon grid", 1, CosmeticCollection.NEON_ARCADE),
+    CYBER_VIOLET("cyber_violet", "Cyber Violet", "Ultraviolet synthwave arena", 2, CosmeticCollection.CANDY_DREAM),
+    SOLAR_FLARE("solar_flare", "Solar Flare", "Volcanic amber & crimson core", 4, CosmeticCollection.ROYAL_CHAOS),
+    EMERALD_MATRIX("emerald_matrix", "Emerald Matrix", "Cybernetic lime & obsidian", 6, CosmeticCollection.GALAXY_COSMOS)
 }
 
 enum class TokenSkin(
     val id: String,
     val title: String,
     val subtitle: String,
-    val unlockLevel: Int
+    val unlockLevel: Int,
+    val collection: CosmeticCollection = CosmeticCollection.NEON_ARCADE,
+    val requiredAchievementId: String? = null
 ) {
-    NEON_DISC("neon_disc", "Neon Disc", "Glossy arcade puck", 1),
-    CYBER_HEX("cyber_hex", "Cyber Hex", "Precision hexagonal core", 2),
-    STAR_CORE("star_core", "Star Core", "Radiant 5-point emblem", 3),
-    CROWN_GEM("crown_gem", "Crown Gem", "Royal faceted jewel", 5)
+    NEON_DISC("neon_disc", "Neon Disc", "Glossy arcade puck", 1, CosmeticCollection.NEON_ARCADE),
+    CYBER_HEX("cyber_hex", "Cyber Hex", "Precision hexagonal core", 2, CosmeticCollection.CANDY_DREAM),
+    STAR_CORE("star_core", "Star Core", "Radiant 5-point emblem", 3, CosmeticCollection.GALAXY_COSMOS),
+    CROWN_GEM("crown_gem", "Crown Gem", "Royal faceted jewel", 5, CosmeticCollection.ROYAL_CHAOS)
 }
 
 enum class DiceStyle(
     val id: String,
     val title: String,
     val subtitle: String,
-    val unlockLevel: Int
+    val unlockLevel: Int,
+    val collection: CosmeticCollection = CosmeticCollection.NEON_ARCADE,
+    val requiredAchievementId: String? = null
 ) {
-    ARCADE_GLOW("arcade_glow", "Arcade Glow", "Crisp neon pips", 1),
-    PRISM_GLASS("prism_glass", "Prism Glass", "Frosted cyan bevels", 2),
-    GOLD_VIP("gold_vip", "Gold VIP", "Championship bullion", 4),
-    PLASMA_CUBE("plasma_cube", "Plasma Cube", "Hyper-violet core", 5)
+    ARCADE_GLOW("arcade_glow", "Arcade Glow", "Crisp neon pips", 1, CosmeticCollection.NEON_ARCADE),
+    PRISM_GLASS("prism_glass", "Prism Glass", "Frosted cyan bevels", 2, CosmeticCollection.CANDY_DREAM),
+    GOLD_VIP("gold_vip", "Gold VIP", "Championship bullion", 4, CosmeticCollection.ROYAL_CHAOS),
+    PLASMA_CUBE("plasma_cube", "Plasma Cube", "Hyper-violet core", 5, CosmeticCollection.GALAXY_COSMOS)
+}
+
+enum class AppBackgroundStyle(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val unlockLevel: Int,
+    val collection: CosmeticCollection
+) {
+    MIDNIGHT_NEON("midnight_neon", "Midnight Neon", "Deep cobalt & neon aura", 1, CosmeticCollection.NEON_ARCADE),
+    CANDY_CREAM("candy_cream", "Candy Cream", "Pastel rose & mint twilight", 2, CosmeticCollection.CANDY_DREAM),
+    DEEP_GALAXY("deep_galaxy", "Deep Galaxy", "Starlight violet cosmos", 3, CosmeticCollection.GALAXY_COSMOS),
+    ROYAL_SLATE("royal_slate", "Royal Slate", "Gilded obsidian lounge", 4, CosmeticCollection.ROYAL_CHAOS)
+}
+
+enum class VictoryEffectStyle(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val unlockLevel: Int,
+    val collection: CosmeticCollection,
+    val requiredAchievementId: String? = null
+) {
+    NEON_FIREWORKS("neon_fireworks", "Neon Fireworks", "Electric burst & ribbons", 1, CosmeticCollection.NEON_ARCADE),
+    CANDY_CONFETTI("candy_confetti", "Candy Confetti", "Sweet pastel cascade", 2, CosmeticCollection.CANDY_DREAM),
+    GALAXY_SUPERNOVA("galaxy_supernova", "Supernova", "Cosmic starlight pulse", 3, CosmeticCollection.GALAXY_COSMOS),
+    GOLD_SHOWER("gold_shower", "Gold Shower", "Champion bullion rain", 4, CosmeticCollection.ROYAL_CHAOS, "first_victory")
+}
+
+enum class PlayerAvatar(
+    val id: String,
+    val title: String,
+    val unlockLevel: Int,
+    val collection: CosmeticCollection,
+    val requiredAchievementId: String? = null
+) {
+    CYBER_ACE("cyber_ace", "Cyber Ace", 1, CosmeticCollection.NEON_ARCADE),
+    CANDY_SPARK("candy_spark", "Candy Spark", 2, CosmeticCollection.CANDY_DREAM),
+    ASTRO_NOVA("astro_nova", "Astro Nova", 3, CosmeticCollection.GALAXY_COSMOS),
+    ROYAL_KNIGHT("royal_knight", "Royal Knight", 4, CosmeticCollection.ROYAL_CHAOS),
+    CHAOS_JOKER("chaos_joker", "Chaos Joker", 5, CosmeticCollection.ROYAL_CHAOS, "chaos_survivor"),
+    FRAOLE_CROWN("fraole_crown", "Fraole Crown", 1, CosmeticCollection.ROYAL_CHAOS, "fraole_hunter")
+}
+
+enum class ProfileFrame(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val unlockLevel: Int,
+    val collection: CosmeticCollection,
+    val requiredAchievementId: String? = null
+) {
+    NONE("none", "Clean Rim", "Classic slate ring", 1, CosmeticCollection.NEON_ARCADE),
+    NEON_PULSE("neon_pulse", "Neon Pulse", "Rotating cyber halo", 2, CosmeticCollection.NEON_ARCADE),
+    CANDY_SWIRL("candy_swirl", "Candy Swirl", "Pastel rainbow orbit", 3, CosmeticCollection.CANDY_DREAM),
+    GALAXY_ORBIT("galaxy_orbit", "Galaxy Orbit", "Deep space prism ring", 4, CosmeticCollection.GALAXY_COSMOS),
+    CHAMPION_GOLD("champion_gold", "Champion Gold", "Gilded prestige aura", 5, CosmeticCollection.ROYAL_CHAOS, "hat_trick")
 }
 
 @JsonClass(generateAdapter = true)
 data class CosmeticSelection(
     val boardTheme: BoardTheme = BoardTheme.NEON_ARCADE,
     val tokenSkin: TokenSkin = TokenSkin.NEON_DISC,
-    val diceStyle: DiceStyle = DiceStyle.ARCADE_GLOW
+    val diceStyle: DiceStyle = DiceStyle.ARCADE_GLOW,
+    val backgroundStyle: AppBackgroundStyle = AppBackgroundStyle.MIDNIGHT_NEON,
+    val victoryEffect: VictoryEffectStyle = VictoryEffectStyle.NEON_FIREWORKS,
+    val avatar: PlayerAvatar = PlayerAvatar.CYBER_ACE,
+    val profileFrame: ProfileFrame = ProfileFrame.NONE
 )

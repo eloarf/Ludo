@@ -156,7 +156,11 @@ fun GameScreen(
     }
 
     if (state == null) {
-        ArcadeBackground(modifier = Modifier.fillMaxSize()) {
+        ArcadeBackground(
+            modifier = Modifier.fillMaxSize(),
+            style = preferences.cosmetics.backgroundStyle,
+            animationIntensity = preferences.animationIntensity
+        ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Loading Arena...", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             }
@@ -174,7 +178,11 @@ fun GameScreen(
     val supportsUndo = RulesFactory.forMode(state.mode).supportsUndo(state.rulesConfig) &&
         state.undoStack.isNotEmpty() && !state.currentPlayer.isAI
 
-    ArcadeBackground(modifier = Modifier.fillMaxSize()) {
+    ArcadeBackground(
+        modifier = Modifier.fillMaxSize(),
+        style = preferences.cosmetics.backgroundStyle,
+        animationIntensity = preferences.animationIntensity
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -452,6 +460,10 @@ fun GameScreen(
 
             // Victory Celebration Dialog
             if (state.phase == TurnPhase.GAME_OVER) {
+                com.example.ui.components.VictoryFireworksOverlay(
+                    style = preferences.cosmetics.victoryEffect,
+                    animationIntensity = preferences.animationIntensity
+                )
                 val winner = state.winnerSeat?.let { state.playerFor(it) } ?: state.currentPlayer
                 val winAccent = seatAccentColor(winner.seat)
                 Dialog(onDismissRequest = {}) {
@@ -1056,7 +1068,8 @@ private fun DiceControlDock(
                 consecutiveSixes = current.consecutiveSixes,
                 hapticsEnabled = preferences.hapticsEnabled,
                 animationIntensity = preferences.animationIntensity,
-                lastRollResult = state.lastRoll
+                lastRollResult = state.lastRoll,
+                gameMode = state.mode
             )
         }
     }

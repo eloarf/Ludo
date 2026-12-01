@@ -240,6 +240,7 @@ fun AppNavigation(
             val history by statisticsViewModel.matchHistory.collectAsStateWithLifecycle()
             StatisticsScreen(
                 profile = profile,
+                preferences = preferences,
                 modeStats = modeStats,
                 matchHistory = history,
                 onBack = { navController.popBackStack() }
@@ -249,29 +250,47 @@ fun AppNavigation(
         composable(Routes.ACHIEVEMENTS) {
             val unlocked by statisticsViewModel.unlockedAchievements.collectAsStateWithLifecycle()
             AchievementsScreen(
+                profile = profile,
+                preferences = preferences,
                 unlockedRecords = unlocked,
                 onBack = { navController.popBackStack() }
             )
         }
 
         composable(Routes.CUSTOMIZATION) {
+            val unlocked by statisticsViewModel.unlockedAchievements.collectAsStateWithLifecycle()
             CustomizationScreen(
                 profile = profile,
                 preferences = preferences,
+                unlockedAchievements = unlocked,
                 onSelectBoardTheme = { homeViewModel.setBoardTheme(it) },
                 onSelectTokenSkin = { homeViewModel.setTokenSkin(it) },
                 onSelectDiceStyle = { homeViewModel.setDiceStyle(it) },
+                onSelectBackgroundStyle = { homeViewModel.setBackgroundStyle(it) },
+                onSelectVictoryEffect = { homeViewModel.setVictoryEffect(it) },
+                onSelectAvatar = { homeViewModel.setAvatar(it) },
+                onSelectProfileFrame = { homeViewModel.setProfileFrame(it) },
                 onBack = { navController.popBackStack() }
             )
         }
 
         composable(Routes.SETTINGS) {
+            val playbackStatus by soundManager.playbackStatus.collectAsStateWithLifecycle()
             SettingsScreen(
                 profile = profile,
                 preferences = preferences,
+                musicPlaybackStatus = playbackStatus,
                 onUpdateDisplayName = { homeViewModel.updateDisplayName(it) },
                 onSetSoundEnabled = { homeViewModel.setSoundEnabled(it) },
                 onSetMusicEnabled = { homeViewModel.setMusicEnabled(it) },
+                onSetSfxVolume = { homeViewModel.setSfxVolume(it) },
+                onSetMusicVolume = { homeViewModel.setMusicVolume(it) },
+                onSetCustomMusic = { uri, name -> homeViewModel.setCustomMusic(uri, name) },
+                onClearCustomMusic = { homeViewModel.clearCustomMusic() },
+                onPreviewMusic = { soundManager.previewMusic() },
+                onPauseMusic = { soundManager.pausePreviewOrMusic() },
+                onStopPreviewIfActive = { soundManager.stopPreviewIfActive() },
+                onClearMusicFallbackNotice = { soundManager.clearFallbackNotice() },
                 onSetHapticsEnabled = { homeViewModel.setHapticsEnabled(it) },
                 onSetAnimationIntensity = { homeViewModel.setAnimationIntensity(it) },
                 onSetDefaultAiDifficulty = { homeViewModel.setDefaultAiDifficulty(it) },

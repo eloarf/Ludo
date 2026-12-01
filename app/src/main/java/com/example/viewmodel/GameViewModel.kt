@@ -333,7 +333,13 @@ class GameViewModel(
                     showToast("${effect.seat.defaultName} received ${effect.ability.title}!")
                 }
                 is EngineEffect.AbilityUsed -> {
-                    soundManager.play(SoundEffect.POWERUP)
+                    if (effect.ability == com.example.game.model.ChaosAbilityType.TELEPORT ||
+                        effect.ability == com.example.game.model.ChaosAbilityType.SWAP
+                    ) {
+                        soundManager.playPortal()
+                    } else {
+                        soundManager.playSpecialAbility()
+                    }
                     showToast("${effect.seat.defaultName} used ${effect.ability.title}!")
                 }
                 is EngineEffect.BoardTransformed -> {
@@ -341,7 +347,16 @@ class GameViewModel(
                     showToast("${effect.type.title} shifted ${effect.count} tiles!")
                 }
                 is EngineEffect.SpecialMechanicTriggered -> {
-                    soundManager.play(if (effect.isHazard) SoundEffect.CAPTURE else SoundEffect.POWERUP)
+                    val lower = effect.title.lowercase()
+                    when {
+                        effect.isHazard -> soundManager.play(SoundEffect.CAPTURE)
+                        "wormhole" in lower || "warp" in lower || "gate" in lower || "rift" in lower ->
+                            soundManager.playPortal()
+                        "strike" in lower || "shield" in lower || "guard" in lower ||
+                            "quickstep" in lower || "ward" in lower || "lucid" in lower || "counter" in lower ->
+                            soundManager.playSpecialAbility()
+                        else -> soundManager.play(SoundEffect.POWERUP)
+                    }
                     showToast("${effect.title}: ${effect.detail}")
                 }
                 is EngineEffect.MeteorHit -> {
@@ -349,9 +364,11 @@ class GameViewModel(
                     showToast("METEOR STRIKE! Token blasted back to base!")
                 }
                 is EngineEffect.ThreeSixesForfeit -> {
+                    soundManager.play(SoundEffect.BUTTON_TAP, rate = 0.72f)
                     showToast("Three 6s in a row — Turn forfeited!")
                 }
                 is EngineEffect.TurnSkipped -> {
+                    soundManager.play(SoundEffect.BUTTON_TAP, rate = 0.75f)
                     showToast("${effect.seat.defaultName}'s turn skipped by Stasis Trap!")
                 }
                 is EngineEffect.MatchWon -> {

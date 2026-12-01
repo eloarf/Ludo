@@ -10,13 +10,17 @@ import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.repository.GameRepository
 import com.example.game.engine.GameState
 import com.example.game.model.AIDifficulty
+import com.example.game.model.AppBackgroundStyle
 import com.example.game.model.BoardTheme
 import com.example.game.model.ChaosFrequency
 import com.example.game.model.ChaosLabConfig
 import com.example.game.model.ChaosLabPreset
 import com.example.game.model.ChaosPresetCodec
 import com.example.game.model.DiceStyle
+import com.example.game.model.PlayerAvatar
+import com.example.game.model.ProfileFrame
 import com.example.game.model.TokenSkin
+import com.example.game.model.VictoryEffectStyle
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -57,6 +61,26 @@ class HomeViewModel(
         viewModelScope.launch { prefsRepository.setMusicEnabled(enabled) }
     }
 
+    fun setSfxVolume(volume: Float) {
+        viewModelScope.launch { prefsRepository.setSfxVolume(volume) }
+    }
+
+    fun setMusicVolume(volume: Float) {
+        viewModelScope.launch { prefsRepository.setMusicVolume(volume) }
+    }
+
+    fun setCustomMusic(uri: String, displayName: String) {
+        viewModelScope.launch {
+            prefsRepository.setCustomMusic(uri, displayName)
+        }
+    }
+
+    fun clearCustomMusic() {
+        viewModelScope.launch {
+            prefsRepository.clearCustomMusic()
+        }
+    }
+
     fun setHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepository.setHapticsEnabled(enabled) }
     }
@@ -87,6 +111,22 @@ class HomeViewModel(
 
     fun setDiceStyle(style: DiceStyle) {
         viewModelScope.launch { prefsRepository.setDiceStyle(style) }
+    }
+
+    fun setBackgroundStyle(style: AppBackgroundStyle) {
+        viewModelScope.launch { prefsRepository.setBackgroundStyle(style) }
+    }
+
+    fun setVictoryEffect(style: VictoryEffectStyle) {
+        viewModelScope.launch { prefsRepository.setVictoryEffect(style) }
+    }
+
+    fun setAvatar(avatar: PlayerAvatar) {
+        viewModelScope.launch { prefsRepository.setAvatar(avatar) }
+    }
+
+    fun setProfileFrame(frame: ProfileFrame) {
+        viewModelScope.launch { prefsRepository.setProfileFrame(frame) }
     }
 
     fun selectChaosPreset(presetId: String) {

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.preferences.AnimationIntensity
 import com.example.game.model.DiceRollResult
 import com.example.game.model.DiceStyle
+import com.example.game.model.GameMode
 import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.CrimsonAlert
@@ -91,7 +92,8 @@ fun AnimatedDiceControl(
     consecutiveSixes: Int = 0,
     hapticsEnabled: Boolean = true,
     animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
-    lastRollResult: DiceRollResult? = null
+    lastRollResult: DiceRollResult? = null,
+    gameMode: GameMode = GameMode.CLASSIC
 ) {
     val haptics = LocalHapticFeedback.current
     // Visual animation randomness is strictly independent from engine gameplay randomness!
@@ -263,6 +265,7 @@ fun AnimatedDiceControl(
                     canRoll = canRoll,
                     impactGlow = impactGlowAlpha.value,
                     isLifted = isRolling,
+                    gameMode = gameMode,
                     modifier = Modifier
                         .size(dieSize)
                         .rotate(if (isRolling) diceRotation.value else 0f)
@@ -275,6 +278,7 @@ fun AnimatedDiceControl(
                         canRoll = canRoll,
                         impactGlow = impactGlowAlpha.value,
                         isLifted = isRolling,
+                        gameMode = gameMode,
                         modifier = Modifier
                             .size(dieSize)
                             .rotate(if (isRolling) -diceRotation.value * 0.85f else 0f)
@@ -293,31 +297,45 @@ fun SingleDieCanvas(
     canRoll: Boolean,
     modifier: Modifier = Modifier,
     impactGlow: Float = 0f,
-    isLifted: Boolean = false
+    isLifted: Boolean = false,
+    gameMode: GameMode = GameMode.CLASSIC
 ) {
     val (bgStart, bgEnd, pipColor, borderCol) = when (style) {
-        DiceStyle.ARCADE_GLOW -> listOf(Color(0xFF1D2857), ArcadeNavyDeep, Color.White, accentColor)
-        DiceStyle.PRISM_GLASS -> listOf(Color(0xFF174A66), Color(0xFF0A1F33), ElectricBlue, ElectricBlue)
-        DiceStyle.GOLD_VIP -> listOf(Color(0xFF66480D), Color(0xFF2B1C04), GoldCoin, GoldCoin)
+        DiceStyle.ARCADE_GLOW -> listOf(Color(0xFF212D63), ArcadeNavyDeep, Color.White, accentColor)
+        DiceStyle.PRISM_GLASS -> listOf(Color(0xFF1A5878), Color(0xFF0A1F33), ElectricBlue, ElectricBlue)
+        DiceStyle.GOLD_VIP -> listOf(Color(0xFF785511), Color(0xFF2B1C04), GoldCoin, GoldCoin)
         DiceStyle.PLASMA_CUBE -> listOf(NeonPurple, Color(0xFF1B0938), NeonPink, ArcadeOrange)
+    }
+
+    val modeRimTint = when (gameMode) {
+        GameMode.GLITCH_WORLD -> Color(0xFF00F0FF)
+        GameMode.ELEMENTAL_WAR -> ArcadeOrange
+        GameMode.COSMIC_CHAOS -> ElectricBlue
+        GameMode.KING_OF_THE_BOARD -> GoldCoin
+        GameMode.ABSOLUTE_MADNESS -> NeonPink
+        GameMode.HAUNTED_LUDO -> Color(0xFFB388FF)
+        GameMode.LUDO_RUSH -> LimeGreen
+        GameMode.DREAM_LOGIC -> Color(0xFFE0B0FF)
+        else -> borderCol
     }
 
     Canvas(modifier = modifier) {
         val s = size.minDimension
         val corner = s * 0.22f
         val pad = s * 0.06f
+        val faceSize = Size(s - pad * 2, s - pad * 2)
 
         // Dynamic drop shadow when lifted during roll
         drawRoundRect(
-            color = Color.Black.copy(alpha = if (isLifted) 0.45f else 0.28f),
-            topLeft = Offset(pad, pad + if (isLifted) s * 0.1f else s * 0.04f),
-            size = Size(s - pad * 2, s - pad * 2),
+            color = Color.Black.copy(alpha = if (isLifted) 0.48f else 0.32f),
+            topLeft = Offset(pad, pad + if (isLifted) s * 0.11f else s * 0.05f),
+            size = faceSize,
             cornerRadius = CornerRadius(corner, corner)
         )
 
         if (impactGlow > 0.02f) {
             drawRoundRect(
-                color = accentColor.copy(alpha = impactGlow * 0.55f),
+                color = modeRimTint.copy(alpha = impactGlow * 0.6f),
                 topLeft = Offset(0f, 0f),
                 size = Size(s, s),
                 cornerRadius = CornerRadius(corner * 1.2f, corner * 1.2f),
@@ -328,16 +346,24 @@ fun SingleDieCanvas(
         drawRoundRect(
             brush = Brush.linearGradient(listOf(bgStart, bgEnd)),
             topLeft = Offset(pad, pad),
-            size = Size(s - pad * 2, s - pad * 2),
+            size = faceSize,
             cornerRadius = CornerRadius(corner, corner)
         )
 
+        // Subtle inner top bevel sheen for physical tabletop feel
         drawRoundRect(
-            color = if (canRoll) Color.White else borderCol,
+            color = Color.White.copy(alpha = 0.16f),
+            topLeft = Offset(pad + s * 0.05f, pad + s * 0.04f),
+            size = Size(faceSize.width - s * 0.10f, faceSize.height * 0.42f),
+            cornerRadius = CornerRadius(corner * 0.7f, corner * 0.7f)
+        )
+
+        drawRoundRect(
+            color = if (canRoll) Color.White else modeRimTint,
             topLeft = Offset(pad, pad),
-            size = Size(s - pad * 2, s - pad * 2),
+            size = faceSize,
             cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(width = if (canRoll) s * 0.065f else s * 0.048f)
+            style = Stroke(width = if (canRoll) s * 0.068f else s * 0.05f)
         )
 
         val pips = when (value.coerceIn(1, 6)) {
@@ -352,8 +378,13 @@ fun SingleDieCanvas(
                 0.3f to 0.74f, 0.7f to 0.74f
             )
         }
-        val pipRadius = s * 0.088f
+        val pipRadius = s * 0.09f
         for ((px, py) in pips) {
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.28f),
+                radius = pipRadius * 1.05f,
+                center = Offset(px * s, py * s + s * 0.015f)
+            )
             drawCircle(
                 color = pipColor,
                 radius = pipRadius,

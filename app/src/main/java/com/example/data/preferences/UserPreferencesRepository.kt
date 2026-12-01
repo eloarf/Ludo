@@ -5,17 +5,22 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.game.model.AIDifficulty
+import com.example.game.model.AppBackgroundStyle
 import com.example.game.model.BoardTheme
 import com.example.game.model.ChaosFrequency
 import com.example.game.model.ChaosLabConfig
 import com.example.game.model.ChaosLabPreset
 import com.example.game.model.CosmeticSelection
 import com.example.game.model.DiceStyle
+import com.example.game.model.PlayerAvatar
+import com.example.game.model.ProfileFrame
 import com.example.game.model.TokenSkin
+import com.example.game.model.VictoryEffectStyle
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +42,10 @@ data class ChaosPresetStore(
 data class UserPreferences(
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = false,
+    val sfxVolume: Float = 0.85f,
+    val musicVolume: Float = 0.40f,
+    val customMusicUri: String? = null,
+    val customMusicName: String? = null,
     val hapticsEnabled: Boolean = true,
     val animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
     val defaultAiDifficulty: AIDifficulty = AIDifficulty.MEDIUM,
@@ -70,6 +79,10 @@ class UserPreferencesRepository(private val context: Context) {
     private object Keys {
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val MUSIC_ENABLED = booleanPreferencesKey("music_enabled")
+        val SFX_VOLUME = floatPreferencesKey("sfx_volume")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val CUSTOM_MUSIC_URI = stringPreferencesKey("custom_music_uri")
+        val CUSTOM_MUSIC_NAME = stringPreferencesKey("custom_music_name")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val ANIMATION_INTENSITY = stringPreferencesKey("animation_intensity")
         val DEFAULT_AI_DIFFICULTY = stringPreferencesKey("default_ai_difficulty")
@@ -78,6 +91,10 @@ class UserPreferencesRepository(private val context: Context) {
         val BOARD_THEME = stringPreferencesKey("board_theme")
         val TOKEN_SKIN = stringPreferencesKey("token_skin")
         val DICE_STYLE = stringPreferencesKey("dice_style")
+        val BACKGROUND_STYLE = stringPreferencesKey("background_style")
+        val VICTORY_EFFECT = stringPreferencesKey("victory_effect")
+        val PLAYER_AVATAR = stringPreferencesKey("player_avatar")
+        val PROFILE_FRAME = stringPreferencesKey("profile_frame")
         val SAVED_MATCH_JSON = stringPreferencesKey("saved_match_json")
         val CHAOS_PRESETS_JSON = stringPreferencesKey("chaos_presets_json")
         val SELECTED_CHAOS_PRESET_ID = stringPreferencesKey("selected_chaos_preset_id")
@@ -95,6 +112,10 @@ class UserPreferencesRepository(private val context: Context) {
         UserPreferences(
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: false,
+            sfxVolume = (prefs[Keys.SFX_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
+            musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.40f).coerceIn(0f, 1f),
+            customMusicUri = prefs[Keys.CUSTOM_MUSIC_URI]?.takeIf { it.isNotBlank() },
+            customMusicName = prefs[Keys.CUSTOM_MUSIC_NAME]?.takeIf { it.isNotBlank() },
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             animationIntensity = prefs[Keys.ANIMATION_INTENSITY]?.let { runCatching { AnimationIntensity.valueOf(it) }.getOrNull() }
                 ?: AnimationIntensity.FULL,
@@ -109,7 +130,15 @@ class UserPreferencesRepository(private val context: Context) {
                 tokenSkin = prefs[Keys.TOKEN_SKIN]?.let { runCatching { TokenSkin.valueOf(it) }.getOrNull() }
                     ?: TokenSkin.NEON_DISC,
                 diceStyle = prefs[Keys.DICE_STYLE]?.let { runCatching { DiceStyle.valueOf(it) }.getOrNull() }
-                    ?: DiceStyle.ARCADE_GLOW
+                    ?: DiceStyle.ARCADE_GLOW,
+                backgroundStyle = prefs[Keys.BACKGROUND_STYLE]?.let { runCatching { AppBackgroundStyle.valueOf(it) }.getOrNull() }
+                    ?: AppBackgroundStyle.MIDNIGHT_NEON,
+                victoryEffect = prefs[Keys.VICTORY_EFFECT]?.let { runCatching { VictoryEffectStyle.valueOf(it) }.getOrNull() }
+                    ?: VictoryEffectStyle.NEON_FIREWORKS,
+                avatar = prefs[Keys.PLAYER_AVATAR]?.let { runCatching { PlayerAvatar.valueOf(it) }.getOrNull() }
+                    ?: PlayerAvatar.CYBER_ACE,
+                profileFrame = prefs[Keys.PROFILE_FRAME]?.let { runCatching { ProfileFrame.valueOf(it) }.getOrNull() }
+                    ?: ProfileFrame.NONE
             ),
             savedMatchJson = prefs[Keys.SAVED_MATCH_JSON],
             chaosPresets = normalizedPresets,
@@ -123,6 +152,29 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setMusicEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.MUSIC_ENABLED] = enabled }
+    }
+
+    suspend fun setSfxVolume(volume: Float) {
+        context.dataStore.edit { it[Keys.SFX_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setMusicVolume(volume: Float) {
+        context.dataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setCustomMusic(uri: String, displayName: String) {
+        val cleanName = displayName.trim().ifBlank { "Custom MP3 Track" }.take(80)
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_MUSIC_URI] = uri
+            prefs[Keys.CUSTOM_MUSIC_NAME] = cleanName
+        }
+    }
+
+    suspend fun clearCustomMusic() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.CUSTOM_MUSIC_URI)
+            prefs.remove(Keys.CUSTOM_MUSIC_NAME)
+        }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
@@ -155,6 +207,22 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setDiceStyle(style: DiceStyle) {
         context.dataStore.edit { it[Keys.DICE_STYLE] = style.name }
+    }
+
+    suspend fun setBackgroundStyle(style: AppBackgroundStyle) {
+        context.dataStore.edit { it[Keys.BACKGROUND_STYLE] = style.name }
+    }
+
+    suspend fun setVictoryEffect(style: VictoryEffectStyle) {
+        context.dataStore.edit { it[Keys.VICTORY_EFFECT] = style.name }
+    }
+
+    suspend fun setAvatar(avatar: PlayerAvatar) {
+        context.dataStore.edit { it[Keys.PLAYER_AVATAR] = avatar.name }
+    }
+
+    suspend fun setProfileFrame(frame: ProfileFrame) {
+        context.dataStore.edit { it[Keys.PROFILE_FRAME] = frame.name }
     }
 
     suspend fun saveActiveMatchJson(json: String?) {
