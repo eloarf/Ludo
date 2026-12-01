@@ -894,7 +894,11 @@ private fun DiceControlDock(
 ) {
     val current = state.currentPlayer
     val canActivatePreRoll = canHumanRoll && state.phase == TurnPhase.WAITING_FOR_ROLL
-    val hasChaosAbility = canActivatePreRoll && current.heldAbility != null && current.abilityCooldownTurns == 0
+    val readyChaosAbility = if (canActivatePreRoll && current.abilityCooldownTurns == 0) {
+        current.heldAbility
+    } else {
+        null
+    }
 
     val specialSkillLabel: String? = if (canActivatePreRoll) {
         when (state.mode) {
@@ -942,14 +946,13 @@ private fun DiceControlDock(
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
-                        if (hasChaosAbility || specialSkillLabel != null) {
+                        if (readyChaosAbility != null || specialSkillLabel != null) {
                             Spacer(Modifier.height(4.dp))
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                val held = current.heldAbility
-                                if (hasChaosAbility && held != null) {
+                                if (readyChaosAbility != null) {
                                     Surface(
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 36.dp)
@@ -966,7 +969,7 @@ private fun DiceControlDock(
                                         ) {
                                             Icon(Icons.Filled.Bolt, contentDescription = null, tint = NeonPink, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(held.shortBadge, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                                            Text(readyChaosAbility.shortBadge, style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                                         }
                                     }
                                 }
