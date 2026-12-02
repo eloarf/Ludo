@@ -42,6 +42,8 @@ data class RulesConfig(
         ElementType.FIRE,
         ElementType.WATER,
         ElementType.EARTH,
-        ElementType.LIGHTNING
+        ElementType.LIGHTNING,
+        ElementType.LIGHTNING,
+        ElementType.FIRE
     )
 )

@@ -24,23 +24,47 @@ import kotlin.random.Random
 
 object SpecialModeEngine {
 
-    private val crownCycle = listOf(10, 23, 36, 49)
+    private val crownCycle52 = listOf(10, 23, 36, 49)
+
+    private fun scaleIndex(idx52: Int, spec: BoardSpec): Int {
+        if (spec.trackLength == 52) return idx52
+        return kotlin.math.round((idx52.toFloat() / 52f) * spec.trackLength)
+            .toInt()
+            .coerceIn(0, spec.trackLength - 1)
+    }
+
+    private fun scaledCycle(spec: BoardSpec): List<Int> {
+        if (spec.trackLength == 52) return crownCycle52
+        val raw = crownCycle52.map { scaleIndex(it, spec) }
+        val seen = LinkedHashSet<Int>()
+        for (item in raw) {
+            var candidate = item
+            while (candidate in seen) candidate = (candidate + 1) % spec.trackLength
+            seen += candidate
+        }
+        return seen.toList()
+    }
 
     fun createInitialSpecialState(
         mode: GameMode,
         players: List<PlayerState>,
-        config: RulesConfig
+        config: RulesConfig,
+        spec: BoardSpec = BoardSpec.STANDARD
     ): SpecialModeState = when (mode) {
-        GameMode.GLITCH_WORLD -> SpecialModeState(
-            specialTiles = listOf(
-                SpecialTile(15, SpecialTileKind.GLITCH_PORTAL, turnsRemaining = 999, linkedTrackIndex = 41),
-                SpecialTile(41, SpecialTileKind.GLITCH_PORTAL, turnsRemaining = 999, linkedTrackIndex = 15),
-                SpecialTile(9, SpecialTileKind.GLITCH_UNSTABLE, turnsRemaining = 3),
-                SpecialTile(35, SpecialTileKind.GLITCH_UNSTABLE, turnsRemaining = 3),
-                SpecialTile(22, SpecialTileKind.GLITCH_VOID, turnsRemaining = 3)
-            ),
-            activeModeBanner = "GLITCH WORLD: Avoid Void gaps & ride Anomaly Gates!"
-        )
+        GameMode.GLITCH_WORLD -> {
+            val p1 = scaleIndex(15, spec)
+            val p2 = scaleIndex(41, spec)
+            SpecialModeState(
+                specialTiles = listOf(
+                    SpecialTile(p1, SpecialTileKind.GLITCH_PORTAL, turnsRemaining = 999, linkedTrackIndex = p2),
+                    SpecialTile(p2, SpecialTileKind.GLITCH_PORTAL, turnsRemaining = 999, linkedTrackIndex = p1),
+                    SpecialTile(scaleIndex(9, spec), SpecialTileKind.GLITCH_UNSTABLE, turnsRemaining = 3),
+                    SpecialTile(scaleIndex(35, spec), SpecialTileKind.GLITCH_UNSTABLE, turnsRemaining = 3),
+                    SpecialTile(scaleIndex(22, spec), SpecialTileKind.GLITCH_VOID, turnsRemaining = 3)
+                ),
+                activeModeBanner = "GLITCH WORLD: Avoid Void gaps & ride Anomaly Gates!"
+            )
+        }
         GameMode.ELEMENTAL_WAR -> {
             val elements = players.mapIndexed { idx, p ->
                 val el = config.seatElements.getOrNull(p.seat.seatNumber)
@@ -53,23 +77,29 @@ object SpecialModeEngine {
                 activeModeBanner = "ELEMENTAL WAR: Fire > Earth > Lightning > Water > Fire"
             )
         }
-        GameMode.COSMIC_CHAOS -> SpecialModeState(
-            specialTiles = listOf(
-                SpecialTile(6, SpecialTileKind.WORMHOLE_ALPHA, turnsRemaining = 999, linkedTrackIndex = 32),
-                SpecialTile(32, SpecialTileKind.WORMHOLE_ALPHA, turnsRemaining = 999, linkedTrackIndex = 6),
-                SpecialTile(19, SpecialTileKind.WORMHOLE_BETA, turnsRemaining = 999, linkedTrackIndex = 45),
-                SpecialTile(45, SpecialTileKind.WORMHOLE_BETA, turnsRemaining = 999, linkedTrackIndex = 19),
-                SpecialTile(24, SpecialTileKind.GRAVITY_WELL, turnsRemaining = 3)
-            ),
-            activeModeBanner = "COSMIC CHAOS: Twin Wormholes & Gravity Well online!"
-        )
+        GameMode.COSMIC_CHAOS -> {
+            val a1 = scaleIndex(6, spec)
+            val a2 = scaleIndex(32, spec)
+            val b1 = scaleIndex(19, spec)
+            val b2 = scaleIndex(45, spec)
+            SpecialModeState(
+                specialTiles = listOf(
+                    SpecialTile(a1, SpecialTileKind.WORMHOLE_ALPHA, turnsRemaining = 999, linkedTrackIndex = a2),
+                    SpecialTile(a2, SpecialTileKind.WORMHOLE_ALPHA, turnsRemaining = 999, linkedTrackIndex = a1),
+                    SpecialTile(b1, SpecialTileKind.WORMHOLE_BETA, turnsRemaining = 999, linkedTrackIndex = b2),
+                    SpecialTile(b2, SpecialTileKind.WORMHOLE_BETA, turnsRemaining = 999, linkedTrackIndex = b1),
+                    SpecialTile(scaleIndex(24, spec), SpecialTileKind.GRAVITY_WELL, turnsRemaining = 3)
+                ),
+                activeModeBanner = "COSMIC CHAOS: Twin Wormholes & Gravity Well online!"
+            )
+        }
         GameMode.KING_OF_THE_BOARD -> SpecialModeState(
             controlZones = listOf(
-                ControlZoneState(4, "North Gate", isCrown = false, pointsPerTurn = 1),
-                ControlZoneState(17, "East Bastion", isCrown = false, pointsPerTurn = 1),
-                ControlZoneState(30, "South Spire", isCrown = false, pointsPerTurn = 1),
-                ControlZoneState(43, "West Citadel", isCrown = false, pointsPerTurn = 1),
-                ControlZoneState(10, "Crown Orbit", isCrown = true, pointsPerTurn = 2)
+                ControlZoneState(scaleIndex(4, spec), "North Gate", isCrown = false, pointsPerTurn = 1),
+                ControlZoneState(scaleIndex(17, spec), "East Bastion", isCrown = false, pointsPerTurn = 1),
+                ControlZoneState(scaleIndex(30, spec), "South Spire", isCrown = false, pointsPerTurn = 1),
+                ControlZoneState(scaleIndex(43, spec), "West Citadel", isCrown = false, pointsPerTurn = 1),
+                ControlZoneState(scaleIndex(10, spec), "Crown Orbit", isCrown = true, pointsPerTurn = 2)
             ),
             territoryScores = players.map { SeatTerritoryScore(it.seat, 0) },
             targetTerritoryScore = config.territoryTargetScore.coerceIn(15, 50),
@@ -78,33 +108,39 @@ object SpecialModeEngine {
         GameMode.ABSOLUTE_MADNESS -> SpecialModeState(
             activeModeBanner = "ABSOLUTE MADNESS: Maximum bounded arcade chaos!"
         )
-        GameMode.HAUNTED_LUDO -> SpecialModeState(
-            specialTiles = listOf(
-                SpecialTile(11, SpecialTileKind.SPIRIT_GATE, turnsRemaining = 999, linkedTrackIndex = 37),
-                SpecialTile(37, SpecialTileKind.SPIRIT_GATE, turnsRemaining = 999, linkedTrackIndex = 11),
-                SpecialTile(16, SpecialTileKind.HAUNTED_GHOST, turnsRemaining = 3),
-                SpecialTile(42, SpecialTileKind.HAUNTED_GHOST, turnsRemaining = 3),
-                SpecialTile(25, SpecialTileKind.HOLY_GROUND, turnsRemaining = 4)
-            ),
-            hauntedWardCooldowns = players.map { SeatRushStats(it.seat, streak = 0, timeouts = 0) },
-            activeModeBanner = "HAUNTED LUDO: Use Holy Ground & Spirit Ward against Ghosts!"
-        )
-        GameMode.LUDO_RUSH -> SpecialModeState(
-            specialTiles = listOf(
-                SpecialTile(5, SpecialTileKind.RUSH_ZONE, turnsRemaining = 999),
-                SpecialTile(18, SpecialTileKind.RUSH_ZONE, turnsRemaining = 999),
-                SpecialTile(31, SpecialTileKind.RUSH_ZONE, turnsRemaining = 999),
-                SpecialTile(44, SpecialTileKind.RUSH_ZONE, turnsRemaining = 999)
-            ),
-            rushStats = players.map { SeatRushStats(it.seat, streak = 0, timeouts = 0) },
-            activeModeBanner = "LUDO RUSH: ${config.rushTurnSeconds}s turn clock — build Streaks & hit Rush +2!"
-        )
+        GameMode.HAUNTED_LUDO -> {
+            val s1 = scaleIndex(11, spec)
+            val s2 = scaleIndex(37, spec)
+            SpecialModeState(
+                specialTiles = listOf(
+                    SpecialTile(s1, SpecialTileKind.SPIRIT_GATE, turnsRemaining = 999, linkedTrackIndex = s2),
+                    SpecialTile(s2, SpecialTileKind.SPIRIT_GATE, turnsRemaining = 999, linkedTrackIndex = s1),
+                    SpecialTile(scaleIndex(16, spec), SpecialTileKind.HAUNTED_GHOST, turnsRemaining = 3),
+                    SpecialTile(scaleIndex(42, spec), SpecialTileKind.HAUNTED_GHOST, turnsRemaining = 3),
+                    SpecialTile(scaleIndex(25, spec), SpecialTileKind.HOLY_GROUND, turnsRemaining = 4)
+                ),
+                hauntedWardCooldowns = players.map { SeatRushStats(it.seat, streak = 0, timeouts = 0) },
+                activeModeBanner = "HAUNTED LUDO: Use Holy Ground & Spirit Ward against Ghosts!"
+            )
+        }
+        GameMode.LUDO_RUSH -> {
+            val rushIndices = if (spec.boostTrackIndices.isNotEmpty()) {
+                spec.boostTrackIndices.toList()
+            } else {
+                listOf(5, 18, 31, 44).map { scaleIndex(it, spec) }.distinct()
+            }
+            SpecialModeState(
+                specialTiles = rushIndices.map { SpecialTile(it, SpecialTileKind.RUSH_ZONE, turnsRemaining = 999) },
+                rushStats = players.map { SeatRushStats(it.seat, streak = 0, timeouts = 0) },
+                activeModeBanner = "LUDO RUSH: ${config.rushTurnSeconds}s turn clock — build Streaks & hit Rush +2!"
+            )
+        }
         GameMode.DREAM_LOGIC -> SpecialModeState(
             specialTiles = listOf(
-                SpecialTile(4, SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
-                SpecialTile(17, SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
-                SpecialTile(30, SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
-                SpecialTile(43, SpecialTileKind.DREAM_NODE, turnsRemaining = 999)
+                SpecialTile(scaleIndex(4, spec), SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
+                SpecialTile(scaleIndex(17, spec), SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
+                SpecialTile(scaleIndex(30, spec), SpecialTileKind.DREAM_NODE, turnsRemaining = 999),
+                SpecialTile(scaleIndex(43, spec), SpecialTileKind.DREAM_NODE, turnsRemaining = 999)
             ),
             activeDreamRule = DreamRuleType.MIRROR_WORLD,
             dreamCyclesRemaining = 3,
@@ -151,7 +187,7 @@ object SpecialModeEngine {
                         SpecialTileKind.GLITCH_PORTAL -> {
                             val linked = tile.linkedTrackIndex
                             if (linked != null) {
-                                val newProg = EventManager.progressForTrackIndex(movingSeat, linked, spec.trackLength)
+                                val newProg = EventManager.progressForTrackIndex(movingSeat, linked, spec)
                                 if (newProg in 0..spec.maxTrackSteps) {
                                     nextTokens = nextTokens.map { t ->
                                         if (t.owner == movingSeat && t.id == movedTokenId) t.copy(progress = newProg) else t
@@ -214,7 +250,7 @@ object SpecialModeEngine {
                     }
                     val targetIdx = wormhole?.linkedTrackIndex
                     if (wormhole != null && targetIdx != null) {
-                        val newProg = EventManager.progressForTrackIndex(movingSeat, targetIdx, spec.trackLength)
+                        val newProg = EventManager.progressForTrackIndex(movingSeat, targetIdx, spec)
                         if (newProg in 0..spec.maxTrackSteps) {
                             nextTokens = nextTokens.map { t ->
                                 if (t.owner == movingSeat && t.id == movedTokenId) t.copy(progress = newProg) else t
@@ -273,7 +309,7 @@ object SpecialModeEngine {
                     }
                     val linked = gate?.linkedTrackIndex
                     if (gate != null && linked != null) {
-                        val newProg = EventManager.progressForTrackIndex(movingSeat, linked, spec.trackLength)
+                        val newProg = EventManager.progressForTrackIndex(movingSeat, linked, spec)
                         if (newProg in 0..spec.maxTrackSteps && newProg > movedTok.progress) {
                             nextTokens = nextTokens.map { t ->
                                 if (t.owner == movingSeat && t.id == movedTokenId) t.copy(progress = newProg) else t
@@ -377,8 +413,10 @@ object SpecialModeEngine {
                 val rotCount = nextSpecial.crownRotationCounter + 1
                 var finalZones = refreshedZones
                 if (rotCount % 4 == 0) {
-                    val currentCrownIdx = refreshedZones.firstOrNull { it.isCrown }?.trackIndex ?: crownCycle.first()
-                    val nextCrownIdx = crownCycle[(crownCycle.indexOf(currentCrownIdx) + 1) % crownCycle.size]
+                    val cycle = scaledCycle(spec)
+                    val currentCrownIdx = refreshedZones.firstOrNull { it.isCrown }?.trackIndex ?: cycle.first()
+                    val pos = cycle.indexOf(currentCrownIdx).let { if (it < 0) 0 else it }
+                    val nextCrownIdx = cycle[(pos + 1) % cycle.size]
                     finalZones = refreshedZones.map { z ->
                         if (z.isCrown) z.copy(trackIndex = nextCrownIdx, ownerSeat = null) else z
                     }
@@ -420,7 +458,7 @@ object SpecialModeEngine {
             GameMode.GLITCH_WORLD -> {
                 if (state.turnNumber % 2 == 0) {
                     val occupied = nextTokens.mapNotNull { it.globalTrackIndex(spec) }.toSet()
-                    val starts = SeatColor.entries.map { it.standardStartIndex }.toSet()
+                    val starts = state.players.map { spec.startIndexFor(it.seat) }.toSet()
                     val existingIdx = nextSpecial.specialTiles.map { it.trackIndex }.toSet()
                     val candidates = (0 until spec.trackLength).filter { idx ->
                         idx !in occupied && idx !in starts && idx !in existingIdx && idx !in spec.safeTrackIndices
@@ -440,8 +478,8 @@ object SpecialModeEngine {
                             if (pair != null && pair.first.owner != pair.second.owner) {
                                 val idx1 = pair.first.globalTrackIndex(spec)!!
                                 val idx2 = pair.second.globalTrackIndex(spec)!!
-                                val p1 = EventManager.progressForTrackIndex(pair.first.owner, idx2, spec.trackLength)
-                                val p2 = EventManager.progressForTrackIndex(pair.second.owner, idx1, spec.trackLength)
+                                val p1 = EventManager.progressForTrackIndex(pair.first.owner, idx2, spec)
+                                val p2 = EventManager.progressForTrackIndex(pair.second.owner, idx1, spec)
                                 nextTokens = nextTokens.map { t ->
                                     when {
                                         t.owner == pair.first.owner && t.id == pair.first.id -> t.copy(progress = p1)

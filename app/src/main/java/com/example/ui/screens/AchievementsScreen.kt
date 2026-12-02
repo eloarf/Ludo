@@ -46,8 +46,8 @@ import com.example.ui.components.ArcadeBackground
 import com.example.ui.components.ArcadeCard
 import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.ScreenTopBar
-import com.example.ui.theme.ArcadeNavyDeep
-import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
@@ -95,13 +95,13 @@ fun AchievementsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        ArcadeCard(borderColor = GoldCoin.copy(alpha = 0.6f)) {
+                        ArcadeCard(borderColor = GoldCoin.copy(alpha = 0.65f)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Trophy Gallery Progress", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Text("${(unlockedCount * 100) / total}%", style = MaterialTheme.typography.titleMedium, color = GoldCoin)
+                                Text("${(unlockedCount * 100) / total}%", style = MaterialTheme.typography.titleMedium, color = ChocolateDark)
                             }
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
@@ -111,7 +111,7 @@ fun AchievementsScreen(
                                     .height(8.dp)
                                     .clip(CircleShape),
                                 color = GoldCoin,
-                                trackColor = ArcadeNavyDeep
+                                trackColor = ArcadeSurfaceElevated
                             )
                         }
                     }
@@ -125,7 +125,6 @@ fun AchievementsScreen(
                             AchievementRarity.EPIC -> NeonPurple
                             AchievementRarity.SECRET -> GoldCoin
                         }
-                        val accent = if (isUnlocked) GoldCoin else TextMuted
 
                         ArcadeCard(borderColor = if (isUnlocked) GoldCoin.copy(alpha = 0.75f) else rarityColor.copy(alpha = 0.35f)) {
                             Row(
@@ -161,7 +160,7 @@ fun AchievementsScreen(
                                     Text(
                                         text = "Condition: ${ach.conditionLabel}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = accent
+                                        color = if (isUnlocked) ChocolateDark else TextMuted
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
@@ -178,7 +177,7 @@ fun AchievementsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("Progress", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                    Text("$curProg / $targetProg", style = MaterialTheme.typography.labelSmall, color = rarityColor)
+                                    Text("$curProg / $targetProg", style = MaterialTheme.typography.labelSmall, color = ChocolateDark)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 LinearProgressIndicator(
@@ -188,7 +187,7 @@ fun AchievementsScreen(
                                         .height(6.dp)
                                         .clip(CircleShape),
                                     color = if (isUnlocked) LimeGreen else rarityColor,
-                                    trackColor = ArcadeNavyDeep
+                                    trackColor = ArcadeSurfaceElevated
                                 )
                             }
                         }

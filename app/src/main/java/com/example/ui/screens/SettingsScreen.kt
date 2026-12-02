@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,16 +30,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -75,8 +82,11 @@ import com.example.ui.components.ArcadeCard
 import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ArcadeSurface
+import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
@@ -103,6 +113,11 @@ fun SettingsScreen(
     onSetSfxVolume: (Float) -> Unit,
     onSetMusicVolume: (Float) -> Unit,
     onSetCustomMusic: (uri: String, displayName: String) -> Unit = { _, _ -> },
+    onAddCustomMusicTrack: (uri: String, displayName: String) -> Unit = onSetCustomMusic,
+    onRemoveCustomMusicTrack: (index: Int) -> Unit = {},
+    onSelectCustomMusicTrack: (index: Int) -> Unit = {},
+    onPreviousTrack: () -> Unit = {},
+    onNextTrack: () -> Unit = {},
     onClearCustomMusic: () -> Unit = {},
     onPreviewMusic: () -> Unit = {},
     onPauseMusic: () -> Unit = {},
@@ -120,6 +135,11 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var nameInput by remember(profile.displayName) { mutableStateOf(profile.displayName) }
     var showResetDialog by remember { mutableStateOf(false) }
+
+    val playlist = preferences.effectivePlaylist
+    val activeTrackIndex = preferences.effectiveActiveTrackIndex
+    val activeTrack = preferences.activeTrack
+    val playlistFull = playlist.size >= UserPreferences.MAX_CUSTOM_TRACKS
 
     DisposableEffect(Unit) {
         onDispose {
@@ -145,7 +165,7 @@ fun SettingsScreen(
                 }
                 if (persistOk || pickedUri.toString().isNotBlank()) {
                     onClearMusicFallbackNotice()
-                    onSetCustomMusic(pickedUri.toString(), displayName)
+                    onAddCustomMusicTrack(pickedUri.toString(), displayName)
                 }
             }
         }
@@ -166,7 +186,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ScreenTopBar(
                     title = "Settings",
-                    subtitle = "Audio, music import, animations & defaults",
+                    subtitle = "Audio, 5-track MP3 playlist, dice fairness & defaults",
                     onBack = onBack,
                     backIcon = Icons.AutoMirrored.Filled.ArrowBack
                 )
@@ -179,7 +199,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     ArcadeCard {
-                        Text("Player Profile", style = MaterialTheme.typography.titleMedium, color = ElectricBlue)
+                        Text("Player Profile", style = MaterialTheme.typography.titleMedium, color = ChocolateDark)
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = nameInput,
@@ -193,7 +213,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    ArcadeCard(borderColor = NeonPink.copy(alpha = 0.45f)) {
+                    ArcadeCard(borderColor = NeonPink.copy(alpha = 0.55f)) {
                         Text("Audio & Feedback", style = MaterialTheme.typography.titleMedium, color = NeonPink)
                         Spacer(Modifier.height(6.dp))
                         SettingSwitchRow("Sound Effects", preferences.soundEnabled, onSetSoundEnabled)
@@ -215,8 +235,8 @@ fun SettingsScreen(
                         SettingSwitchRow("Haptic Feedback", preferences.hapticsEnabled, onSetHapticsEnabled)
                     }
 
-                    // Custom Background Music Importer Card
-                    ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.6f)) {
+                    // Custom Background Music 5-Track Playlist Card
+                    ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.65f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -231,14 +251,14 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Custom Background Music",
+                                    text = "Custom Music Playlist (${playlist.size}/5)",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = ElectricBlue
+                                    color = ChocolateDark
                                 )
                             }
                             val sourceBadge = when {
                                 musicPlaybackStatus.activeSourceKind == MusicSourceKind.FALLBACK_DEFAULT -> "FALLBACK" to ArcadeOrange
-                                preferences.customMusicUri != null -> "CUSTOM MP3" to LimeGreen
+                                playlist.isNotEmpty() -> "PLAYLIST ${playlist.size}/5" to LimeGreen
                                 else -> "DEFAULT" to ElectricBlue
                             }
                             ArcadePillBadge(text = sourceBadge.first, color = sourceBadge.second)
@@ -247,9 +267,9 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
 
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ArcadeNavyDeep,
-                            border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.3f)),
+                            shape = RoundedCornerShape(14.dp),
+                            color = ArcadeSurfaceElevated,
+                            border = BorderStroke(1.dp, ChocolateMilk.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -261,13 +281,13 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.AudioFile,
                                     contentDescription = null,
-                                    tint = if (preferences.customMusicUri != null) LimeGreen else ElectricBlue,
+                                    tint = if (playlist.isNotEmpty()) LimeGreen else ElectricBlue,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = preferences.customMusicName ?: "Default Arcade Loop",
+                                        text = activeTrack?.displayName ?: "Default Arcade Loop",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = TextPrimary,
                                         maxLines = 1,
@@ -276,9 +296,11 @@ fun SettingsScreen(
                                     )
                                     val statusSubtitle = when {
                                         musicPlaybackStatus.isPreparing -> "Loading audio track..."
-                                        musicPlaybackStatus.isPlaying && musicPlaybackStatus.isPreviewActive -> "Previewing track (looping)"
-                                        musicPlaybackStatus.isPlaying -> "Playing (looping)"
-                                        preferences.customMusicUri != null -> "Saved custom track ready"
+                                        musicPlaybackStatus.isPlaying && musicPlaybackStatus.isPreviewActive ->
+                                            if (playlist.size > 1) "Previewing track ${activeTrackIndex + 1}/${playlist.size}" else "Previewing track (looping)"
+                                        musicPlaybackStatus.isPlaying ->
+                                            if (playlist.size > 1) "Playing track ${activeTrackIndex + 1}/${playlist.size} (auto-next)" else "Playing (looping)"
+                                        playlist.isNotEmpty() -> "Track ${activeTrackIndex + 1} of ${playlist.size} ready"
                                         else -> "Built-in Ludo Chaos soundtrack"
                                     }
                                     Text(
@@ -290,12 +312,78 @@ fun SettingsScreen(
                             }
                         }
 
+                        if (playlist.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                playlist.forEachIndexed { index, track ->
+                                    val isCurrent = index == activeTrackIndex
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isCurrent) NeonPink.copy(alpha = 0.14f) else ArcadeSurface,
+                                        border = BorderStroke(
+                                            width = if (isCurrent) 1.5.dp else 1.dp,
+                                            color = if (isCurrent) NeonPink else ChocolateMilk.copy(alpha = 0.25f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onClearMusicFallbackNotice()
+                                                onSelectCustomMusicTrack(index)
+                                            }
+                                            .testTag("playlist_track_row_$index")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${index + 1}.",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isCurrent) NeonPink else TextSecondary
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = track.displayName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (isCurrent) {
+                                                ArcadePillBadge(
+                                                    text = if (musicPlaybackStatus.isPlaying) "PLAYING" else "ACTIVE",
+                                                    color = LimeGreen
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onRemoveCustomMusicTrack(index) },
+                                                modifier = Modifier.testTag("remove_track_button_$index")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "Remove ${track.displayName}",
+                                                    tint = CrimsonAlert,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (musicPlaybackStatus.fallbackNotice != null) {
                             Spacer(Modifier.height(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = ArcadeOrange.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, ArcadeOrange.copy(alpha = 0.6f)),
+                                color = ArcadeOrange.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, ArcadeOrange.copy(alpha = 0.7f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -312,7 +400,7 @@ fun SettingsScreen(
                                     Text(
                                         text = musicPlaybackStatus.fallbackNotice,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = GoldCoin,
+                                        color = ChocolateDark,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -326,9 +414,10 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             NeonGradientButton(
-                                text = "CHOOSE MP3",
+                                text = if (playlist.isEmpty()) "CHOOSE MP3" else if (playlistFull) "PLAYLIST FULL (5/5)" else "ADD MP3 (${playlist.size}/5)",
                                 icon = Icons.Filled.AudioFile,
                                 colors = listOf(ElectricBlue, NeonPurple),
+                                enabled = !playlistFull,
                                 onClick = {
                                     audioPickerLauncher.launch(arrayOf("audio/mpeg", "audio/mp3", "audio/*"))
                                 },
@@ -357,24 +446,50 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "Preview Music", tint = LimeGreen, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Play / Preview", color = LimeGreen, fontWeight = FontWeight.SemiBold)
+                                    Text("Play / Preview", color = ChocolateDark, fontWeight = FontWeight.SemiBold)
                                 }
                             }
 
-                            if (preferences.customMusicUri != null) {
+                            if (playlist.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = onPreviousTrack,
+                                    enabled = playlist.size > 1,
+                                    border = BorderStroke(1.dp, ElectricBlue.copy(alpha = if (playlist.size > 1) 0.8f else 0.3f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("previous_track_button")
+                                ) {
+                                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous Track", tint = ElectricBlue, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Prev", color = ChocolateDark, fontWeight = FontWeight.SemiBold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = onNextTrack,
+                                    enabled = playlist.size > 1,
+                                    border = BorderStroke(1.dp, ElectricBlue.copy(alpha = if (playlist.size > 1) 0.8f else 0.3f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("next_track_button")
+                                ) {
+                                    Icon(Icons.Filled.SkipNext, contentDescription = "Next Track", tint = ElectricBlue, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Next", color = ChocolateDark, fontWeight = FontWeight.SemiBold)
+                                }
+
                                 OutlinedButton(
                                     onClick = {
                                         onClearMusicFallbackNotice()
                                         onClearCustomMusic()
                                     },
-                                    border = BorderStroke(1.dp, GoldCoin.copy(alpha = 0.7f)),
+                                    border = BorderStroke(1.dp, GoldCoin.copy(alpha = 0.85f)),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("clear_custom_music_button")
                                 ) {
                                     Icon(Icons.Filled.Restore, contentDescription = "Return to default arcade music", tint = GoldCoin, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Use Default", color = GoldCoin, fontWeight = FontWeight.SemiBold)
+                                    Text("Use Default", color = ChocolateDark, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -387,10 +502,28 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Adaptive Starting Dice Fairness Card
+                    ArcadeCard(borderColor = GoldCoin.copy(alpha = 0.65f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Casino, contentDescription = null, tint = GoldCoin, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Adaptive Starting Dice Fairness", style = MaterialTheme.typography.titleMedium, color = ChocolateDark)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "When all your tokens are still locked in base, rolling a 6 starts at 30% chance and rises +8% per miss (up to 70% max) so no player gets stuck forever. As soon as any token leaves base, dice return to a strict uniform 1-in-6 (16.7%) probability for every player and AI equally.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+
                     ArcadeCard {
-                        Text("Animation Intensity", style = MaterialTheme.typography.titleMedium, color = ElectricBlue)
+                        Text("Animation Intensity", style = MaterialTheme.typography.titleMedium, color = ChocolateDark)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             AnimationIntensity.entries.forEach { intensity ->
                                 FilterChip(
                                     selected = preferences.animationIntensity == intensity,
@@ -405,7 +538,10 @@ fun SettingsScreen(
                         Text("Default Match Preferences", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(Modifier.height(8.dp))
                         Text("AI Difficulty", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             AIDifficulty.entries.forEach { diff ->
                                 FilterChip(
                                     selected = preferences.defaultAiDifficulty == diff,
@@ -417,8 +553,11 @@ fun SettingsScreen(
 
                         Spacer(Modifier.height(8.dp))
                         Text("Default Players", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(2, 3, 4).forEach { cnt ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(2, 3, 4, 5, 6).forEach { cnt ->
                                 FilterChip(
                                     selected = preferences.defaultPlayerCount == cnt,
                                     onClick = { onSetDefaultPlayerCount(cnt) },
@@ -429,7 +568,10 @@ fun SettingsScreen(
 
                         Spacer(Modifier.height(8.dp))
                         Text("Chaos Event Frequency", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             ChaosFrequency.entries.forEach { freq ->
                                 FilterChip(
                                     selected = preferences.defaultChaosFrequency == freq,
@@ -541,7 +683,7 @@ private fun VolumeSliderRow(
             Text(
                 text = "${(value * 100).roundToInt()}%",
                 style = MaterialTheme.typography.labelMedium,
-                color = accentColor
+                color = ChocolateDark
             )
         }
         Slider(
@@ -550,7 +692,7 @@ private fun VolumeSliderRow(
             colors = SliderDefaults.colors(
                 thumbColor = accentColor,
                 activeTrackColor = accentColor,
-                inactiveTrackColor = LimeGreen.copy(alpha = 0.16f)
+                inactiveTrackColor = ChocolateMilk.copy(alpha = 0.22f)
             )
         )
     }

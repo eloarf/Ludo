@@ -10,8 +10,8 @@ import com.example.game.model.MeteorTile
 import com.example.game.model.PlayerState
 import com.example.game.model.RulesConfig
 import com.example.game.model.SeatColor
-import com.example.game.model.TokenState
 import com.example.game.model.SpecialModeState
+import com.example.game.model.TokenState
 import com.example.game.model.TransformedTile
 import com.example.game.model.TreasureKind
 import com.example.game.model.TreasureTile
@@ -24,6 +24,16 @@ enum class TurnPhase {
     DISTRIBUTING_LUCKY_SEVEN,
     GAME_OVER
 }
+
+@JsonClass(generateAdapter = true)
+data class EventLogEntry(
+    val id: Int,
+    val turnNumber: Int,
+    val title: String,
+    val description: String,
+    val affectedPlayerName: String? = null,
+    val isHazard: Boolean = false
+)
 
 @JsonClass(generateAdapter = true)
 data class LegalMove(
@@ -80,6 +90,10 @@ data class GameState(
     val lastChaosTargetSeat: SeatColor? = null,
     val winnerSeat: SeatColor? = null,
     val winnerTeamId: Int? = null,
+    val placements: List<SeatColor> = emptyList(),
+    val lastPlaceSeat: SeatColor? = null,
+    val eventHistory: List<EventLogEntry> = emptyList(),
+    val elapsedSeconds: Int = 0,
     val statusMessage: String = "Roll the dice to begin!",
     val turnCountSinceChaos: Int = 0,
     val moveCount: Int = 0,
@@ -88,7 +102,9 @@ data class GameState(
 ) {
     val currentPlayer: PlayerState get() = players[currentSeatIndex]
 
-    fun activePlayers(): List<PlayerState> = players.filter { !it.isEliminated }
+    fun activePlayers(): List<PlayerState> = players.filter { !it.isEliminated && !it.isFinishedMatch }
+
+    fun nonEliminatedPlayers(): List<PlayerState> = players.filter { !it.isEliminated }
 
     fun tokensFor(seat: SeatColor): List<TokenState> = tokens.filter { it.owner == seat }
 
@@ -100,6 +116,7 @@ sealed class EngineEffect {
     data class TokenMoved(val owner: SeatColor, val tokenId: Int, val fromProgress: Int, val toProgress: Int) : EngineEffect()
     data class TokenCaptured(val attacker: SeatColor, val defender: SeatColor, val defenderTokenId: Int) : EngineEffect()
     data class PlayerEliminated(val seat: SeatColor) : EngineEffect()
+    data class PlayerFinishedPlace(val seat: SeatColor, val rank: Int) : EngineEffect()
     data class ShieldBlockedCapture(val defender: SeatColor, val tokenId: Int, val remainingHits: Int) : EngineEffect()
     data class TokenEnteredHome(val owner: SeatColor, val tokenId: Int) : EngineEffect()
     data class TreasureCollected(val collector: SeatColor, val kind: TreasureKind, val coinDelta: Int) : EngineEffect()

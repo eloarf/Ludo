@@ -44,6 +44,7 @@ import com.example.game.model.TreasureKind
 import com.example.game.rules.RulesFactory
 import com.example.game.special.SpecialModeEngine
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
@@ -58,6 +59,10 @@ import com.example.ui.theme.SeatOrange
 import com.example.ui.theme.SeatOrangeDark
 import com.example.ui.theme.SeatPink
 import com.example.ui.theme.SeatPinkDark
+import com.example.ui.theme.SeatPurple
+import com.example.ui.theme.SeatPurpleDark
+import com.example.ui.theme.SeatYellow
+import com.example.ui.theme.SeatYellowDark
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -70,6 +75,8 @@ fun seatAccentColor(seat: SeatColor): Color = when (seat) {
     SeatColor.BLUE -> SeatBlue
     SeatColor.GREEN -> SeatGreen
     SeatColor.ORANGE -> SeatOrange
+    SeatColor.PURPLE -> SeatPurple
+    SeatColor.YELLOW -> SeatYellow
 }
 
 fun seatDarkColor(seat: SeatColor): Color = when (seat) {
@@ -77,7 +84,18 @@ fun seatDarkColor(seat: SeatColor): Color = when (seat) {
     SeatColor.BLUE -> SeatBlueDark
     SeatColor.GREEN -> SeatGreenDark
     SeatColor.ORANGE -> SeatOrangeDark
+    SeatColor.PURPLE -> SeatPurpleDark
+    SeatColor.YELLOW -> SeatYellowDark
 }
+
+data class TokenHopVisualState(
+    val owner: SeatColor,
+    val tokenId: Int,
+    val fromProgress: Int,
+    val toProgress: Int,
+    val hopFraction: Float,
+    val isWarpOrTeleport: Boolean = false
+)
 
 private data class BoardBurstEffect(
     val normCenter: Offset,
@@ -92,7 +110,9 @@ fun BoardRenderer(
     tokenSkin: TokenSkin,
     animationIntensity: AnimationIntensity,
     onTokenTap: (SeatColor, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hopVisualState: TokenHopVisualState? = null,
+    highlightedTrackIndex: Int? = null
 ) {
     val spec = state.boardSpec
     val rules = remember(state.mode) { RulesFactory.forMode(state.mode) }
@@ -111,9 +131,9 @@ fun BoardRenderer(
         label = "pulse_alpha"
     )
     val pulse = if (animationIntensity == AnimationIntensity.MINIMAL) 0.6f else pulseRaw
-    val animDuration = (240 * animationIntensity.speedMultiplier).toInt().coerceAtLeast(16)
+    val animDuration = (150 * animationIntensity.speedMultiplier).toInt().coerceAtLeast(16)
 
-    // Presentation-only delta tracking for physical landing bounce, capture burst & home celebration
+    // Presentation-only delta tracking for landing bounce, dramatic capture burst & home celebration
     val prevProgressMap = remember(state.matchId) { mutableStateMapOf<Pair<SeatColor, Int>, Int>() }
     var bouncedTokenKey by remember(state.matchId) { mutableStateOf<Pair<SeatColor, Int>?>(null) }
     var tappedTokenKey by remember(state.matchId) { mutableStateOf<Pair<SeatColor, Int>?>(null) }
@@ -123,7 +143,8 @@ fun BoardRenderer(
     val tapHaloAnim = remember { Animatable(0f) }
     val burstAnim = remember { Animatable(0f) }
 
-    LaunchedEffect(state.tokens, state.moveCount, state.turnNumber) {
+    LaunchedEffect(state.tokens, state.moveCount, state.turnNumber, hopVisualState) {
+        if (hopVisualState != null) return@LaunchedEffect
         val currentMap = state.tokens.associate { (it.owner to it.id) to it.progress }
         if (prevProgressMap.isNotEmpty() && animationIntensity != AnimationIntensity.MINIMAL) {
             var movedKey: Pair<SeatColor, Int>? = null
@@ -149,7 +170,7 @@ fun BoardRenderer(
             if (movedKey != null) {
                 bouncedTokenKey = movedKey
                 launch {
-                    bounceAnim.snapTo(1.28f)
+                    bounceAnim.snapTo(1.30f)
                     bounceAnim.animateTo(
                         1f,
                         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
@@ -159,8 +180,8 @@ fun BoardRenderer(
             }
 
             val burstEffect = when {
-                homeAt != null -> BoardBurstEffect(homeAt, GoldCoin, 1.55f)
-                capturedAt != null -> BoardBurstEffect(capturedAt, CrimsonAlert, 1.45f)
+                homeAt != null -> BoardBurstEffect(homeAt, GoldCoin, 1.85f)
+                capturedAt != null -> BoardBurstEffect(capturedAt, CrimsonAlert, 2.0f)
                 else -> null
             }
             if (burstEffect != null) {
@@ -169,7 +190,7 @@ fun BoardRenderer(
                     burstAnim.snapTo(0f)
                     burstAnim.animateTo(
                         1f,
-                        tween((520 * animationIntensity.speedMultiplier).toInt().coerceAtLeast(120), easing = FastOutSlowInEasing)
+                        tween((620 * animationIntensity.speedMultiplier).toInt().coerceAtLeast(120), easing = FastOutSlowInEasing)
                     )
                     activeBurst = null
                 }
@@ -187,12 +208,10 @@ fun BoardRenderer(
         }
     }
 
-    // Hide tokens belonging to eliminated players
     val visibleTokens = remember(state.tokens, state.players) {
         state.tokens.filter { !state.playerFor(it.owner).isEliminated }
     }
 
-    // Group tokens sharing a logical coordinate for clean visual stacking offsets & count badges
     val groupedPositions = remember(visibleTokens, spec) {
         visibleTokens.groupBy { token ->
             val p = BoardCoordinates.tokenNormalizedPosition(token, spec)
@@ -221,8 +240,9 @@ fun BoardRenderer(
         (token.owner to token.id) to animPos
     }
 
-    val movableSet: Set<Pair<SeatColor, Int>> = remember(state.phase, state.legalMoves, state.tokens, state.currentSeatIndex) {
-        when (state.phase) {
+    val movableSet: Set<Pair<SeatColor, Int>> = remember(state.phase, state.legalMoves, state.tokens, state.currentSeatIndex, hopVisualState) {
+        if (hopVisualState != null) emptySet()
+        else when (state.phase) {
             TurnPhase.CHOOSING_MOVE -> state.legalMoves.map { it.tokenOwner to it.tokenId }.toSet()
             TurnPhase.DISTRIBUTING_LUCKY_SEVEN -> {
                 val cur = state.currentPlayer.seat
@@ -235,9 +255,8 @@ fun BoardRenderer(
         }
     }
 
-    // Compute destination tile indicators for human player's legal moves
-    val destinationPreviews: List<Pair<Offset, Color>> = remember(state.phase, state.legalMoves, state.currentSeatIndex, spec) {
-        if (state.phase == TurnPhase.CHOOSING_MOVE && !state.currentPlayer.isAI) {
+    val destinationPreviews: List<Pair<Offset, Color>> = remember(state.phase, state.legalMoves, state.currentSeatIndex, spec, hopVisualState) {
+        if (hopVisualState == null && state.phase == TurnPhase.CHOOSING_MOVE && !state.currentPlayer.isAI) {
             state.legalMoves.map { move ->
                 val targetToken = TokenState(move.tokenId, move.tokenOwner, move.toProgress)
                 val pos = BoardCoordinates.tokenNormalizedPosition(targetToken, spec)
@@ -266,14 +285,15 @@ fun BoardRenderer(
             .fillMaxWidth()
             .aspectRatio(1f)
             .testTag("ludo_board_canvas")
-            .pointerInput(state.phase, state.legalMoves, state.tokens, state.currentSeatIndex) {
+            .pointerInput(state.phase, state.legalMoves, state.tokens, state.currentSeatIndex, hopVisualState) {
                 detectTapGestures { tapOffset ->
+                    if (hopVisualState != null) return@detectTapGestures
                     if (state.phase != TurnPhase.CHOOSING_MOVE && state.phase != TurnPhase.DISTRIBUTING_LUCKY_SEVEN) {
                         return@detectTapGestures
                     }
                     val boardSide = size.width.toFloat().coerceAtMost(size.height.toFloat())
                     val cellPx = boardSide / gridN.toFloat()
-                    val hitRadius = cellPx * 0.95f
+                    val hitRadius = cellPx * 1.1f
 
                     val candidate = visibleTokens
                         .filter { (it.owner to it.id) in movableSet }
@@ -294,9 +314,9 @@ fun BoardRenderer(
     ) {
         val boardSide = size.minDimension
         val cell = boardSide / gridN.toFloat()
-        val outerRad = CornerRadius(cell * 0.65f, cell * 0.65f)
+        val outerRad = CornerRadius(cell * 0.72f, cell * 0.72f)
 
-        // 1. Layered Tabletop Frame & Recessed Track Bed
+        // 1. Bubblegum & Chocolate Tabletop Tray Frame
         drawRoundRect(
             brush = Brush.verticalGradient(listOf(palette.boardFrameOuter, palette.boardFrameInner)),
             topLeft = Offset.Zero,
@@ -305,13 +325,13 @@ fun BoardRenderer(
         )
         drawRoundRect(
             color = palette.boardBed,
-            topLeft = Offset(cell * 0.08f, cell * 0.08f),
-            size = Size(boardSide - cell * 0.16f, boardSide - cell * 0.16f),
-            cornerRadius = CornerRadius(cell * 0.58f, cell * 0.58f)
+            topLeft = Offset(cell * 0.10f, cell * 0.10f),
+            size = Size(boardSide - cell * 0.20f, boardSide - cell * 0.20f),
+            cornerRadius = CornerRadius(cell * 0.60f, cell * 0.60f)
         )
 
-        // 2. Sculpted Corner Bases
-        drawTabletopCornerBases(spec.isSpeedBoard, cell, palette, state, pulse)
+        // 2. Sculpted Bases (Cross corners or N-gon Pockets)
+        drawTabletopCornerBases(spec, cell, palette, state, pulse)
 
         // 3. Illustrated Track Tiles
         val trackCount = spec.trackLength
@@ -322,9 +342,9 @@ fun BoardRenderer(
             val center = Offset(centerNorm.x * boardSide, centerNorm.y * boardSide)
             val nextCenter = Offset(nextNorm.x * boardSide, nextNorm.y * boardSide)
 
-            val startOwner = SeatColor.entries.firstOrNull { seat ->
-                (if (spec.isSpeedBoard) seat.speedStartIndex else seat.standardStartIndex) == idx
-            }
+            val startOwner = state.players.firstOrNull { p ->
+                spec.startIndexFor(p.seat) == idx
+            }?.seat
             val isSafe = rules.isSafeSquare(idx, state)
             val isBoost = (state.mode == GameMode.SPEED || state.mode == GameMode.LUDO_RUSH) && idx in spec.boostTrackIndices
             val isPortal = isChaosOrMadness && state.rulesConfig.chaosLab.teleportationEnabled && idx in spec.portalTrackIndices
@@ -333,43 +353,43 @@ fun BoardRenderer(
             val zone = zoneByIdx[idx]
 
             val (topFill, botFill) = when {
-                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> Color(0xFF0A0610) to Color(0xFF030206)
+                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> Color(0xFF421C2B) to Color(0xFF2B111C)
                 zone != null -> {
                     val zc = zone.ownerSeat?.let { seatAccentColor(it) } ?: GoldCoin
-                    zc.copy(alpha = if (zone.isCrown) 0.44f else 0.30f) to palette.tileSurfaceBottom
+                    zc.copy(alpha = if (zone.isCrown) 0.48f else 0.34f) to palette.tileSurfaceBottom
                 }
-                transform?.type == BoardTransformType.SAFE_SANCTUARY -> GoldCoin.copy(alpha = 0.34f) to palette.safeTileBottom
-                transform?.type == BoardTransformType.HYPER_BOOST -> LimeGreen.copy(alpha = 0.34f) to palette.tileSurfaceBottom
-                specialTile?.kind == SpecialTileKind.HOLY_GROUND -> LimeGreen.copy(alpha = 0.30f) to palette.safeTileBottom
-                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> NeonPurple.copy(alpha = 0.36f) to palette.tileSurfaceBottom
-                specialTile?.kind == SpecialTileKind.WORMHOLE_ALPHA -> ElectricBlue.copy(alpha = 0.38f) to palette.tileSurfaceBottom
-                specialTile?.kind == SpecialTileKind.WORMHOLE_BETA -> NeonPink.copy(alpha = 0.38f) to palette.tileSurfaceBottom
-                specialTile?.kind == SpecialTileKind.GRAVITY_WELL -> ArcadeOrange.copy(alpha = 0.36f) to palette.tileSurfaceBottom
+                transform?.type == BoardTransformType.SAFE_SANCTUARY -> Color(0xFFFFF3BE) to Color(0xFFF5D47A)
+                transform?.type == BoardTransformType.HYPER_BOOST -> Color(0xFFD5FAEA) to Color(0xFFA2E8CA)
+                specialTile?.kind == SpecialTileKind.HOLY_GROUND -> Color(0xFFDDFCEB) to Color(0xFFB4EED1)
+                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> Color(0xFFF0DFFF) to Color(0xFFD4B5FC)
+                specialTile?.kind == SpecialTileKind.WORMHOLE_ALPHA -> Color(0xFFD6F3FF) to Color(0xFFA8E2FA)
+                specialTile?.kind == SpecialTileKind.WORMHOLE_BETA -> Color(0xFFFFDCEB) to Color(0xFFFFB8D7)
+                specialTile?.kind == SpecialTileKind.GRAVITY_WELL -> Color(0xFFFFE5CF) to Color(0xFFFCC89D)
                 startOwner != null -> {
-                    seatAccentColor(startOwner).copy(alpha = 0.55f) to seatDarkColor(startOwner).copy(alpha = 0.85f)
+                    seatAccentColor(startOwner).copy(alpha = 0.85f) to seatDarkColor(startOwner).copy(alpha = 0.90f)
                 }
-                isBoost -> ElectricBlue.copy(alpha = 0.34f) to palette.tileSurfaceBottom
-                isPortal -> NeonPurple.copy(alpha = 0.36f) to palette.tileSurfaceBottom
+                isBoost -> Color(0xFFD9F5FF) to Color(0xFFB0E6FC)
+                isPortal -> Color(0xFFF2DCFF) to Color(0xFFDAB8FC)
                 isSafe -> palette.safeTileTop to palette.safeTileBottom
                 else -> palette.tileSurfaceTop to palette.tileSurfaceBottom
             }
 
             val border = when {
-                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> CrimsonAlert.copy(alpha = 0.78f)
+                specialTile?.kind == SpecialTileKind.GLITCH_VOID -> NeonPink
                 zone != null -> zone.ownerSeat?.let { seatAccentColor(it) } ?: GoldCoin
                 transform?.type == BoardTransformType.SAFE_SANCTUARY -> GoldCoin
                 transform?.type == BoardTransformType.HYPER_BOOST -> LimeGreen
                 specialTile?.kind == SpecialTileKind.HOLY_GROUND -> LimeGreen
-                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> Color(0xFF9C4DFF)
+                specialTile?.kind == SpecialTileKind.HAUNTED_GHOST -> Color(0xFF8A4CE0)
                 specialTile?.kind == SpecialTileKind.WORMHOLE_ALPHA -> ElectricBlue
                 specialTile?.kind == SpecialTileKind.WORMHOLE_BETA -> NeonPink
                 specialTile?.kind == SpecialTileKind.GRAVITY_WELL -> ArcadeOrange
-                specialTile?.kind == SpecialTileKind.GLITCH_PORTAL -> Color(0xFF00F0FF)
+                specialTile?.kind == SpecialTileKind.GLITCH_PORTAL -> ElectricBlue
                 specialTile?.kind == SpecialTileKind.GLITCH_UNSTABLE -> NeonPink
-                specialTile?.kind == SpecialTileKind.SPIRIT_GATE -> Color(0xFF26FFE6)
-                specialTile?.kind == SpecialTileKind.DREAM_NODE -> Color(0xFFD5A8FF)
-                startOwner != null -> seatAccentColor(startOwner)
-                isSafe -> GoldCoin.copy(alpha = 0.85f)
+                specialTile?.kind == SpecialTileKind.SPIRIT_GATE -> Color(0xFF1BB89A)
+                specialTile?.kind == SpecialTileKind.DREAM_NODE -> NeonPurple
+                startOwner != null -> ChocolateDark
+                isSafe -> GoldCoin
                 isBoost -> ElectricBlue
                 isPortal -> NeonPurple
                 else -> palette.tileStroke
@@ -396,10 +416,24 @@ fun BoardRenderer(
                 pulse = pulse,
                 paths = pathCache
             )
+
+            if (highlightedTrackIndex == idx) {
+                drawCircle(
+                    color = NeonPink.copy(alpha = 0.55f + 0.35f * pulse),
+                    radius = cell * 0.62f,
+                    center = center,
+                    style = Stroke(width = cell * 0.09f)
+                )
+            }
         }
 
-        // 4. Illustrated Home Stretch Lanes with Directional Chevrons
-        for (seat in SeatColor.entries) {
+        // 4. Illustrated Home Stretch Lanes (only for active seats on radial N-gon, all 4 on cross)
+        val laneSeats = if (BoardCoordinates.isRadialNGon(spec)) {
+            SeatColor.forPlayerCount(spec.playerCount)
+        } else {
+            SeatColor.forPlayerCount(4)
+        }
+        for (seat in laneSeats) {
             val finishNorm = BoardCoordinates.finishPositionNormalized(seat, spec)
             val finishPx = Offset(finishNorm.x * boardSide, finishNorm.y * boardSide)
             for (step in 0 until spec.homeStretchLength) {
@@ -410,10 +444,10 @@ fun BoardRenderer(
             }
         }
 
-        // 5. Center Home Triangles + Mode Emblem Illustration
-        drawCenterHomeIllustration(spec.isSpeedBoard, cell, palette, pulse, pathCache)
+        // 5. Center Home Polygon + Mode Emblem Illustration
+        drawCenterHomeIllustration(spec, cell, palette, pulse, pathCache)
 
-        // 6. Treasure Tiles (Treasure Hunt)
+        // 6. Treasure Tiles
         if (state.mode == GameMode.TREASURE_HUNT) {
             for (treasure in state.treasures) {
                 if (treasure.collected) continue
@@ -426,12 +460,12 @@ fun BoardRenderer(
                     TreasureKind.CURSED_TRAP -> CrimsonAlert
                 }
                 drawCircle(
-                    color = tColor.copy(alpha = 0.25f + 0.22f * pulse),
-                    radius = cell * 0.40f,
+                    color = tColor.copy(alpha = 0.28f + 0.22f * pulse),
+                    radius = cell * 0.42f,
                     center = center
                 )
-                drawDiamondPath(center, cell * 0.25f, tColor, pathCache.scratchPath)
-                drawCircle(color = Color.White.copy(alpha = 0.8f), radius = cell * 0.08f, center = center)
+                drawDiamondPath(center, cell * 0.26f, tColor, pathCache.scratchPath)
+                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = cell * 0.08f, center = center)
             }
         }
 
@@ -440,7 +474,7 @@ fun BoardRenderer(
             val norm = BoardCoordinates.trackTileNormalized(meteor.trackIndex, spec)
             val center = Offset(norm.x * boardSide, norm.y * boardSide)
             drawCircle(
-                color = CrimsonAlert.copy(alpha = 0.32f + 0.30f * pulse),
+                color = CrimsonAlert.copy(alpha = 0.34f + 0.28f * pulse),
                 radius = cell * 0.42f,
                 center = center
             )
@@ -448,22 +482,22 @@ fun BoardRenderer(
                 color = ArcadeOrange,
                 radius = cell * 0.24f,
                 center = center,
-                style = Stroke(width = cell * 0.07f)
+                style = Stroke(width = cell * 0.075f)
             )
         }
 
-        // 8. Destination Target Preview Rings for Human Choices
+        // 8. Destination Target Preview Rings
         for ((destNorm, destColor) in destinationPreviews) {
             val destPx = Offset(destNorm.x * boardSide, destNorm.y * boardSide)
             drawCircle(
-                color = destColor.copy(alpha = 0.28f + 0.45f * pulse),
-                radius = cell * 0.40f,
+                color = destColor.copy(alpha = 0.32f + 0.45f * pulse),
+                radius = cell * 0.42f,
                 center = destPx,
-                style = Stroke(width = cell * 0.075f)
+                style = Stroke(width = cell * 0.08f)
             )
             drawCircle(
                 color = destColor.copy(alpha = 0.16f),
-                radius = cell * 0.32f,
+                radius = cell * 0.33f,
                 center = destPx
             )
         }
@@ -475,40 +509,97 @@ fun BoardRenderer(
             val p = burstAnim.value
             val bAlpha = (1f - p).coerceIn(0f, 1f)
             drawCircle(
-                color = burst.color.copy(alpha = bAlpha * 0.72f),
+                color = burst.color.copy(alpha = bAlpha * 0.78f),
                 radius = cell * (0.4f + burst.maxRadiusCells * p),
                 center = bCenter,
-                style = Stroke(width = cell * 0.11f * (1f - p * 0.5f))
+                style = Stroke(width = cell * 0.13f * (1f - p * 0.5f))
+            )
+            drawCircle(
+                color = GoldCoin.copy(alpha = bAlpha * 0.50f),
+                radius = cell * (0.2f + burst.maxRadiusCells * 0.65f * p),
+                center = bCenter
             )
         }
 
-        // 10. Draw Collectible Tokens with Legal-Move Glow, Selection & Landing Bounce
-        val sortedTokens = visibleTokens.sortedBy { if ((it.owner to it.id) in movableSet) 1 else 0 }
+        // 10. Draw Collectible Tokens (moving hopped token renders on top with arc, squash-stretch, & shadow!)
+        val sortedTokens = visibleTokens.sortedBy {
+            when {
+                hopVisualState != null && it.owner == hopVisualState.owner && it.id == hopVisualState.tokenId -> 2
+                (it.owner to it.id) in movableSet -> 1
+                else -> 0
+            }
+        }
         for (token in sortedTokens) {
             val key = token.owner to token.id
+            val activeHop = hopVisualState?.takeIf {
+                it.owner == token.owner && it.tokenId == token.id
+            }
+            val isHopping = activeHop != null
             val isMovable = key in movableSet
             val isBounced = key == bouncedTokenKey
             val isTapped = key == tappedTokenKey
 
             val baseNorm = BoardCoordinates.tokenNormalizedPosition(token, spec)
             val groupKey = "${(baseNorm.x * 1000).toInt()}_${(baseNorm.y * 1000).toInt()}"
-            val stackCount = if (token.isInBase()) 1 else (groupedPositions[groupKey]?.size ?: 1)
+            val stackCount = if (token.isInBase() || isHopping) 1 else (groupedPositions[groupKey]?.size ?: 1)
 
-            val norm = animatedOffsets[key] ?: baseNorm
-            val center = Offset(norm.x * boardSide, norm.y * boardSide)
-            val scaleMul = (if (isBounced) bounceAnim.value else 1f) *
-                (if (isMovable) 1.0f + 0.05f * pulse else 1.0f)
-            val baseRadius = cell * 0.36f * scaleMul
+            val groundNorm: Offset
+            val liftNormY: Float
+            val squashX: Float
+            val squashY: Float
+            val shadowScale: Float
+
+            if (activeHop != null) {
+                val f = activeHop.hopFraction.coerceIn(0f, 1f)
+                val p0 = BoardCoordinates.tokenNormalizedPosition(token.copy(progress = activeHop.fromProgress), spec)
+                val p1 = BoardCoordinates.tokenNormalizedPosition(token.copy(progress = activeHop.toProgress), spec)
+                groundNorm = Offset(p0.x + (p1.x - p0.x) * f, p0.y + (p1.y - p0.y) * f)
+                val arcSine = sin(f * PI).toFloat()
+                val peakLift = if (activeHop.isWarpOrTeleport) 0.056f else 0.032f
+                liftNormY = arcSine * peakLift
+                when {
+                    f < 0.16f || f > 0.84f -> {
+                        squashX = 1.13f
+                        squashY = 0.87f
+                    }
+                    else -> {
+                        squashX = 0.93f
+                        squashY = 1.10f
+                    }
+                }
+                shadowScale = (1f - 0.28f * arcSine).coerceIn(0.65f, 1f)
+
+                if (activeHop.isWarpOrTeleport) {
+                    val startPx = Offset(p0.x * boardSide, p0.y * boardSide)
+                    val endPx = Offset(p1.x * boardSide, p1.y * boardSide)
+                    drawPortalSwirl(startPx, cell * 0.46f, NeonPink, ElectricBlue, f)
+                    drawPortalSwirl(endPx, cell * 0.46f, ElectricBlue, GoldCoin, 1f - f)
+                }
+            } else {
+                groundNorm = animatedOffsets[key] ?: baseNorm
+                liftNormY = 0f
+                val scaleMul = (if (isBounced) bounceAnim.value else 1f) *
+                    (if (isMovable) 1.0f + 0.05f * pulse else 1.0f)
+                squashX = scaleMul
+                squashY = scaleMul
+                shadowScale = 1f
+            }
+
+            val shadowCenter = Offset(groundNorm.x * boardSide, groundNorm.y * boardSide)
+            val center = Offset(groundNorm.x * boardSide, (groundNorm.y - liftNormY) * boardSide)
+            val radiusBase = cell * 0.37f
+            val radiusX = radiusBase * squashX
+            val radiusY = radiusBase * squashY
 
             if (isMovable) {
                 drawCircle(
                     color = seatAccentColor(token.owner).copy(alpha = 0.25f + 0.35f * pulse),
-                    radius = baseRadius * (1.42f + 0.14f * pulse),
+                    radius = radiusBase * (1.42f + 0.14f * pulse),
                     center = center
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.50f + 0.45f * pulse),
-                    radius = baseRadius * (1.28f + 0.10f * pulse),
+                    color = Color.White.copy(alpha = 0.60f + 0.35f * pulse),
+                    radius = radiusBase * (1.28f + 0.10f * pulse),
                     center = center,
                     style = Stroke(width = cell * 0.075f)
                 )
@@ -517,7 +608,7 @@ fun BoardRenderer(
             if (isTapped && tapHaloAnim.value > 0.02f) {
                 drawCircle(
                     color = Color.White.copy(alpha = tapHaloAnim.value * 0.85f),
-                    radius = baseRadius * (1.1f + (1f - tapHaloAnim.value) * 0.6f),
+                    radius = radiusBase * (1.1f + (1f - tapHaloAnim.value) * 0.6f),
                     center = center,
                     style = Stroke(width = cell * 0.08f)
                 )
@@ -525,15 +616,15 @@ fun BoardRenderer(
 
             if (token.hasShield) {
                 drawCircle(
-                    color = ElectricBlue.copy(alpha = 0.88f),
-                    radius = baseRadius * 1.24f,
+                    color = ElectricBlue.copy(alpha = 0.90f),
+                    radius = radiusBase * 1.24f,
                     center = center,
                     style = Stroke(width = cell * 0.07f)
                 )
                 if (token.shieldHitsRemaining > 1) {
                     drawCircle(
-                        color = GoldCoin.copy(alpha = 0.88f),
-                        radius = baseRadius * 1.38f,
+                        color = GoldCoin.copy(alpha = 0.90f),
+                        radius = radiusBase * 1.38f,
                         center = center,
                         style = Stroke(width = cell * 0.045f)
                     )
@@ -541,7 +632,7 @@ fun BoardRenderer(
             }
 
             if (SpecialModeEngine.hasStoneGuard(state, token.owner, token.id)) {
-                drawPolygonPath(center, baseRadius * 1.34f, sides = 6, pathCache.scratchPath)
+                drawPolygonPath(center, radiusBase * 1.34f, sides = 6, pathCache.scratchPath)
                 drawPath(
                     pathCache.scratchPath,
                     color = GoldCoin.copy(alpha = 0.92f),
@@ -555,7 +646,10 @@ fun BoardRenderer(
 
             drawCollectibleToken(
                 center = center,
-                radius = baseRadius,
+                shadowCenter = shadowCenter,
+                radiusX = radiusX,
+                radiusY = radiusY,
+                shadowScale = shadowScale,
                 seat = token.owner,
                 skin = tokenSkin,
                 mode = state.mode,
@@ -566,13 +660,13 @@ fun BoardRenderer(
             )
         }
 
-        // 11. Outer Mode-Tinted Tabletop Rim
+        // 11. Outer Chocolate-Candy Rim
         drawRoundRect(
-            color = palette.modeTrim.copy(alpha = 0.72f),
+            color = ChocolateDark.copy(alpha = 0.82f),
             topLeft = Offset.Zero,
             size = Size(boardSide, boardSide),
             cornerRadius = outerRad,
-            style = Stroke(width = cell * 0.075f)
+            style = Stroke(width = cell * 0.08f)
         )
     }
 }

@@ -75,11 +75,15 @@ import com.example.ui.theme.ArcadeSurfaceElevated
 import com.example.ui.theme.CandyLavender
 import com.example.ui.theme.CandyMint
 import com.example.ui.theme.CandyRose
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.StrawberryFrost
+import com.example.ui.theme.TextOnChocolate
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmCream
@@ -96,22 +100,22 @@ fun ArcadeBackground(
 ) {
     val (bgColors, orb1, orb2) = when (style) {
         AppBackgroundStyle.MIDNIGHT_NEON -> Triple(
-            listOf(ArcadeNavyDeep, ArcadeNavy, Color(0xFF131842)),
-            NeonPink,
-            ElectricBlue
+            listOf(Color(0xFFFFEFF5), ArcadeNavy, Color(0xFFFBE2D6)),
+            CandyRose,
+            Color(0xFFFFCDA8)
         )
         AppBackgroundStyle.CANDY_CREAM -> Triple(
-            listOf(Color(0xFF28193D), Color(0xFF3A2457), Color(0xFF2B2E52)),
+            listOf(Color(0xFFFFEAF3), Color(0xFFFFF6F0), Color(0xFFE8FAF2)),
             CandyRose,
             CandyMint
         )
         AppBackgroundStyle.DEEP_GALAXY -> Triple(
-            listOf(Color(0xFF040512), Color(0xFF0C0E2E), Color(0xFF1E1145)),
-            NeonPurple,
+            listOf(Color(0xFFF5ECFF), Color(0xFFFFF2FA), Color(0xFFE7F5FF)),
+            CandyLavender,
             ElectricBlue
         )
         AppBackgroundStyle.ROYAL_SLATE -> Triple(
-            listOf(Color(0xFF12121A), Color(0xFF1D1E2E), Color(0xFF292438)),
+            listOf(Color(0xFFFFF4E3), Color(0xFFFAE6D2), Color(0xFFF5D8C3)),
             GoldCoin,
             ArcadeOrange
         )
@@ -139,7 +143,7 @@ fun ArcadeBackground(
 
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(orb1.copy(alpha = 0.22f), Color.Transparent),
+                    colors = listOf(orb1.copy(alpha = 0.26f), Color.Transparent),
                     center = Offset(w * (0.2f + 0.08f * cos(t)), h * (0.18f + 0.05f * sin(t))),
                     radius = w * 0.65f
                 ),
@@ -149,7 +153,7 @@ fun ArcadeBackground(
 
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(orb2.copy(alpha = 0.18f), Color.Transparent),
+                    colors = listOf(orb2.copy(alpha = 0.24f), Color.Transparent),
                     center = Offset(w * (0.82f - 0.08f * sin(t)), h * (0.76f + 0.06f * cos(t))),
                     radius = w * 0.7f
                 ),
@@ -157,7 +161,7 @@ fun ArcadeBackground(
                 center = Offset(w * (0.82f - 0.08f * sin(t)), h * (0.76f + 0.06f * cos(t)))
             )
 
-            // Subtle geometric arcade grid dots
+            // Playful subtle cocoa-sprinkle pattern
             val step = w / 7f
             for (gx in 1..6) {
                 for (gy in 1..10) {
@@ -165,8 +169,8 @@ fun ArcadeBackground(
                     val py = gy * step
                     if (py < h) {
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.045f),
-                            radius = 2.2f,
+                            color = ChocolateMilk.copy(alpha = 0.06f),
+                            radius = 2.6f,
                             center = Offset(px, py)
                         )
                     }
@@ -180,7 +184,7 @@ fun ArcadeBackground(
 @Composable
 fun ArcadeCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = ArcadeCardBorder,
+    borderColor: Color = ArcadeCardBorder.copy(alpha = 0.38f),
     containerColor: Color = ArcadeSurface,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -196,7 +200,7 @@ fun ArcadeCard(
     val cardModifier = if (onClick != null) {
         modifier
             .scale(scale)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
     } else {
         modifier
@@ -204,10 +208,10 @@ fun ArcadeCard(
 
     Surface(
         modifier = cardModifier,
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor.copy(alpha = 0.92f),
-        border = BorderStroke(1.3.dp, borderColor),
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(24.dp),
+        color = containerColor.copy(alpha = 0.96f),
+        border = BorderStroke(1.5.dp, borderColor),
+        shadowElevation = 4.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -222,7 +226,7 @@ fun NeonGradientButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    colors: List<Color> = listOf(NeonPink, NeonPurple),
+    colors: List<Color> = listOf(NeonPink, ChocolateMilk),
     enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -240,7 +244,7 @@ fun NeonGradientButton(
         modifier = modifier
             .scale(scale)
             .defaultMinSize(minHeight = 54.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -254,7 +258,7 @@ fun NeonGradientButton(
                 .background(
                     brush = if (enabled) Brush.horizontalGradient(colors)
                     else Brush.horizontalGradient(listOf(ArcadeSurfaceElevated, ArcadeSurfaceElevated)),
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(20.dp)
                 )
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
@@ -267,7 +271,7 @@ fun NeonGradientButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (enabled) TextPrimary else TextSecondary,
+                        tint = if (enabled) TextOnChocolate else TextSecondary,
                         modifier = Modifier.size(21.dp)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -275,7 +279,7 @@ fun NeonGradientButton(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (enabled) TextPrimary else TextSecondary,
+                    color = if (enabled) TextOnChocolate else TextSecondary,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -292,13 +296,13 @@ fun ArcadePillBadge(
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = color.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.75f))
+        color = color.copy(alpha = 0.16f),
+        border = BorderStroke(1.2.dp, color.copy(alpha = 0.72f))
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = color,
+            color = ChocolateDark,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
@@ -326,8 +330,8 @@ fun ScreenTopBar(
                     .clip(CircleShape)
                     .clickable(onClick = onBack),
                 shape = CircleShape,
-                color = ArcadeSurfaceElevated,
-                border = BorderStroke(1.2.dp, ArcadeCardBorder)
+                color = ArcadeSurface,
+                border = BorderStroke(1.4.dp, ChocolateMilk.copy(alpha = 0.45f))
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -387,7 +391,7 @@ fun PlayerAvatarBadge(
     }
 
     val frameBrush = when (frame) {
-        ProfileFrame.NONE -> Brush.linearGradient(listOf(ArcadeCardBorder, ArcadeCardBorder))
+        ProfileFrame.NONE -> Brush.linearGradient(listOf(ChocolateMilk, ChocolateDark))
         ProfileFrame.NEON_PULSE -> Brush.sweepGradient(listOf(NeonPink, ElectricBlue, NeonPurple, NeonPink))
         ProfileFrame.CANDY_SWIRL -> Brush.sweepGradient(listOf(CandyRose, CandyMint, CandyLavender, CandyRose))
         ProfileFrame.GALAXY_ORBIT -> Brush.sweepGradient(listOf(ElectricBlue, NeonPurple, GoldCoin, ElectricBlue))
@@ -412,7 +416,7 @@ fun PlayerAvatarBadge(
             Icon(
                 imageVector = avatarIcon,
                 contentDescription = avatar.title,
-                tint = TextPrimary,
+                tint = TextOnChocolate,
                 modifier = Modifier.size(size * 0.5f)
             )
         }
@@ -422,13 +426,13 @@ fun PlayerAvatarBadge(
                 .size(20.dp),
             shape = CircleShape,
             color = ArcadeNavyDeep,
-            border = BorderStroke(1.dp, GoldCoin)
+            border = BorderStroke(1.2.dp, GoldCoin)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = "$level",
                     style = MaterialTheme.typography.labelSmall,
-                    color = GoldCoin,
+                    color = WarmCream,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -443,11 +447,11 @@ fun FraoleStudioPlaque(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onTap),
-        shape = RoundedCornerShape(14.dp),
-        color = ArcadeSurfaceElevated.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, NeonPink.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(16.dp),
+        color = ChocolateDark,
+        border = BorderStroke(1.4.dp, StrawberryFrost)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -457,7 +461,7 @@ fun FraoleStudioPlaque(
             Icon(
                 imageVector = Icons.Filled.Stars,
                 contentDescription = null,
-                tint = GoldCoin,
+                tint = StrawberryFrost,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(8.dp))
@@ -488,7 +492,7 @@ fun VictoryFireworksOverlay(
     )
 
     val palette = when (style) {
-        VictoryEffectStyle.NEON_FIREWORKS -> listOf(NeonPink, ElectricBlue, LimeGreen, NeonPurple)
+        VictoryEffectStyle.NEON_FIREWORKS -> listOf(NeonPink, ElectricBlue, LimeGreen, ChocolateMilk)
         VictoryEffectStyle.CANDY_CONFETTI -> listOf(CandyRose, CandyMint, CandyLavender, WarmCream)
         VictoryEffectStyle.GALAXY_SUPERNOVA -> listOf(ElectricBlue, NeonPurple, GoldCoin, Color.White)
         VictoryEffectStyle.GOLD_SHOWER -> listOf(GoldCoin, ArcadeOrange, WarmCream, GoldCoin)
@@ -498,7 +502,6 @@ fun VictoryFireworksOverlay(
         val w = size.width
         val h = size.height
 
-        // Falling confetti ribbons
         val count = if (animationIntensity == AnimationIntensity.FULL) 34 else 16
         for (i in 0 until count) {
             val seedX = ((i * 73 + 19) % 100) / 100f
@@ -513,7 +516,6 @@ fun VictoryFireworksOverlay(
             )
         }
 
-        // Expanding firework rings
         val bursts = listOf(Offset(w * 0.25f, h * 0.22f), Offset(w * 0.75f, h * 0.28f))
         bursts.forEachIndexed { bIdx, center ->
             val phase = (progress + bIdx * 0.5f) % 1f

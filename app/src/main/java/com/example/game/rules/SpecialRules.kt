@@ -39,6 +39,7 @@ class KingOfTheBoardRules : ClassicRules() {
     }
 
     override fun checkVictory(state: GameState): WinResult? {
+        val spec = state.boardSpec
         val target = state.specialState.targetTerritoryScore
         val leader = state.activePlayers()
             .map { it to state.specialState.scoreFor(it.seat) }
@@ -53,11 +54,12 @@ class KingOfTheBoardRules : ClassicRules() {
         }
 
         // Anti-softlock fallback: if all active players somehow finished every token without reaching target
-        val everyoneFinished = state.activePlayers().all { p ->
-            state.tokensFor(p.seat).count { it.isFinished(boardSpec) } >= boardSpec.tokensPerPlayer
+        val active = state.activePlayers()
+        val everyoneFinished = active.isNotEmpty() && active.all { p ->
+            state.tokensFor(p.seat).count { it.isFinished(spec) } >= spec.tokensPerPlayer
         }
         if (everyoneFinished) {
-            val top = state.activePlayers().maxByOrNull { state.specialState.scoreFor(it.seat) } ?: return null
+            val top = active.maxByOrNull { state.specialState.scoreFor(it.seat) } ?: return null
             val pts = state.specialState.scoreFor(top.seat)
             return WinResult(
                 seat = top.seat,
@@ -97,13 +99,14 @@ class DreamLogicRules : ClassicRules() {
     override fun supportsUndo(config: RulesConfig): Boolean = false
 
     override fun isSafeSquare(trackIndex: Int, state: GameState): Boolean {
+        val spec = state.boardSpec
         val lucid = state.specialState.lucidFor(state.currentPlayer.seat)?.lucidActiveThisTurn == true
         if (!lucid && state.specialState.activeDreamRule == DreamRuleType.DREAM_SHIFT) {
             val isPrism = state.specialState.specialTiles.any {
                 it.trackIndex == trackIndex && it.kind == SpecialTileKind.DREAM_NODE
             }
             if (isPrism) return true
-            if (trackIndex in boardSpec.safeTrackIndices) return false
+            if (trackIndex in spec.safeTrackIndices) return false
         }
         return super.isSafeSquare(trackIndex, state)
     }

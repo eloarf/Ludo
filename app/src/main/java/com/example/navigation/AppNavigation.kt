@@ -10,6 +10,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.audio.SoundEffect
 import com.example.audio.SoundManager
+import com.example.game.engine.TurnPhase
 import com.example.game.model.GameMode
 import com.example.game.model.PlayerConfig
 import com.example.game.model.PlayerType
@@ -55,18 +56,20 @@ fun AppNavigation(
     val profile by homeViewModel.profile.collectAsStateWithLifecycle()
     val preferences by homeViewModel.preferences.collectAsStateWithLifecycle()
     val savedMatch by homeViewModel.savedMatchPreview.collectAsStateWithLifecycle()
+    val activeGameState by gameViewModel.gameState.collectAsStateWithLifecycle()
 
     NavHost(
         navController = navController,
         startDestination = Routes.HOME
     ) {
         composable(Routes.HOME) {
+            val resumableMatch = activeGameState?.takeIf { it.phase != TurnPhase.GAME_OVER } ?: savedMatch
             HomeScreen(
                 profile = profile,
-                savedMatch = savedMatch,
+                savedMatch = resumableMatch,
                 onQuickPlay = {
                     soundManager.play(SoundEffect.BUTTON_TAP)
-                    val count = preferences.defaultPlayerCount.coerceIn(2, 4)
+                    val count = preferences.defaultPlayerCount.coerceIn(2, 6)
                     val seats = SeatColor.forPlayerCount(count)
                     val configs = seats.mapIndexed { idx, seat ->
                         PlayerConfig(
@@ -81,15 +84,22 @@ fun AppNavigation(
                         playerConfigs = configs,
                         rulesConfig = RulesConfig(chaosFrequency = preferences.defaultChaosFrequency)
                     )
-                    navController.navigate(Routes.GAME)
+                    navController.navigate(Routes.GAME) {
+                        launchSingleTop = true
+                    }
                 },
                 onContinueMatch = {
                     soundManager.play(SoundEffect.BUTTON_TAP)
-                    if (gameViewModel.restoreSavedMatch()) {
-                        navController.navigate(Routes.GAME)
+                    if (gameViewModel.resumeActiveOrSavedMatch()) {
+                        navController.navigate(Routes.GAME) {
+                            launchSingleTop = true
+                        }
                     }
                 },
-                onDiscardSavedMatch = { homeViewModel.discardSavedMatch() },
+                onDiscardSavedMatch = {
+                    gameViewModel.clearActiveMatch()
+                    homeViewModel.discardSavedMatch()
+                },
                 onOpenModes = {
                     soundManager.play(SoundEffect.BUTTON_TAP)
                     navController.navigate(Routes.MODES)
@@ -163,6 +173,7 @@ fun AppNavigation(
                     gameViewModel.startNewMatch(GameMode.CHAOS, configs, rules)
                     navController.navigate(Routes.GAME) {
                         popUpTo(Routes.HOME)
+                        launchSingleTop = true
                     }
                 }
             )
@@ -184,6 +195,7 @@ fun AppNavigation(
                     gameViewModel.startNewMatch(mode, configs, rules)
                     navController.navigate(Routes.GAME) {
                         popUpTo(Routes.HOME)
+                        launchSingleTop = true
                     }
                 }
             )
@@ -196,6 +208,11 @@ fun AppNavigation(
             val diceRollNonce by gameViewModel.diceRollNonce.collectAsStateWithLifecycle()
             val diceLandNonce by gameViewModel.diceLandNonce.collectAsStateWithLifecycle()
             val rushSeconds by gameViewModel.rushSecondsRemaining.collectAsStateWithLifecycle()
+            val hopVisualState by gameViewModel.hopVisualState.collectAsStateWithLifecycle()
+            val isAnimatingBoard by gameViewModel.isAnimatingBoard.collectAsStateWithLifecycle()
+            val highlightedTrackIndex by gameViewModel.highlightedTrackIndex.collectAsStateWithLifecycle()
+            val sequencedEvent by gameViewModel.sequencedEvent.collectAsStateWithLifecycle()
+            val finishedPlaceBanner by gameViewModel.finishedPlaceBanner.collectAsStateWithLifecycle()
             val isPaused by gameViewModel.isPaused.collectAsStateWithLifecycle()
             val elapsed by gameViewModel.elapsedSeconds.collectAsStateWithLifecycle()
             val toast by gameViewModel.bannerToast.collectAsStateWithLifecycle()
@@ -213,6 +230,11 @@ fun AppNavigation(
                 diceRollNonce = diceRollNonce,
                 diceLandNonce = diceLandNonce,
                 rushSecondsRemaining = rushSeconds,
+                hopVisualState = hopVisualState,
+                isAnimatingBoard = isAnimatingBoard,
+                highlightedTrackIndex = highlightedTrackIndex,
+                sequencedEvent = sequencedEvent,
+                finishedPlaceBanner = finishedPlaceBanner,
                 onRollDice = { gameViewModel.onHumanRollDice() },
                 onTokenTap = { owner, tid, exactMove ->
                     gameViewModel.onHumanTokenTap(owner, tid, exactMove)
@@ -224,10 +246,21 @@ fun AppNavigation(
                     gameViewModel.onHumanUseSpecialAbility(tokId)
                 },
                 onConfirmChaosEvent = { gameViewModel.onConfirmChaosEvent() },
+                onSkipEventAnimation = { gameViewModel.onSkipEventAnimation() },
+                onDismissFinishedPlaceBanner = { gameViewModel.dismissFinishedPlaceBanner() },
+                onMarkModeTutorialSeen = { mode -> homeViewModel.markModeTutorialSeen(mode.name) },
+                onOpenSettings = {
+                    gameViewModel.saveProgressSnapshotNow()
+                    gameViewModel.setPaused(true)
+                    navController.navigate(Routes.SETTINGS) {
+                        launchSingleTop = true
+                    }
+                },
                 onUndoMove = { gameViewModel.onUndoMove() },
                 onTogglePause = { paused -> gameViewModel.setPaused(paused) },
                 onRestartMatch = { gameViewModel.restartMatch() },
                 onExitToMenu = {
+                    gameViewModel.saveProgressSnapshotNow()
                     gameViewModel.setPaused(false)
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
@@ -286,6 +319,11 @@ fun AppNavigation(
                 onSetSfxVolume = { homeViewModel.setSfxVolume(it) },
                 onSetMusicVolume = { homeViewModel.setMusicVolume(it) },
                 onSetCustomMusic = { uri, name -> homeViewModel.setCustomMusic(uri, name) },
+                onAddCustomMusicTrack = { uri, name -> homeViewModel.addCustomMusicTrack(uri, name) },
+                onRemoveCustomMusicTrack = { idx -> homeViewModel.removeCustomMusicTrack(idx) },
+                onSelectCustomMusicTrack = { idx -> homeViewModel.selectCustomMusicTrack(idx) },
+                onPreviousTrack = { soundManager.previousTrack(triggerPreviewIfStopped = false) },
+                onNextTrack = { soundManager.nextTrack(triggerPreviewIfStopped = false) },
                 onClearCustomMusic = { homeViewModel.clearCustomMusic() },
                 onPreviewMusic = { soundManager.previewMusic() },
                 onPauseMusic = { soundManager.pausePreviewOrMusic() },

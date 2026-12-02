@@ -3,8 +3,9 @@ package com.example.game.rendering
 import androidx.compose.ui.graphics.Color
 import com.example.game.model.BoardTheme
 import com.example.game.model.GameMode
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
@@ -46,115 +47,115 @@ object BoardVisualThemeResolver {
 
     fun resolve(theme: BoardTheme, mode: GameMode): BoardVisualPalette = when (mode) {
         GameMode.GLITCH_WORLD -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF0A0F24),
-            boardFrameInner = Color(0xFF050611),
-            boardBed = Color(0xFF070917),
-            tileSurfaceTop = Color(0xFF172042),
-            tileSurfaceBottom = Color(0xFF0E132B),
-            tileBevelHighlight = Color(0xFF00F0FF).copy(alpha = 0.25f),
-            tileStroke = Color(0xFF00F0FF).copy(alpha = 0.55f),
-            safeTileTop = Color(0xFF19364A),
-            safeTileBottom = Color(0xFF0D1D2B),
-            centerGlow = Color(0xFF00F0FF),
-            modeTrim = Color(0xFF00F0FF),
+            boardFrameOuter = Color(0xFF532C36),
+            boardFrameInner = ChocolateDark,
+            boardBed = Color(0xFFF6DFEA),
+            tileSurfaceTop = Color(0xFFFFF5FA),
+            tileSurfaceBottom = Color(0xFFF5D8E8),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF8C3B69),
+            safeTileTop = Color(0xFFD7F7FA),
+            safeTileBottom = Color(0xFFB3E8F2),
+            centerGlow = Color(0xFF1BA9E0),
+            modeTrim = NeonPink,
             emblemKind = ModeEmblemKind.GLITCH_MATRIX
         )
         GameMode.ELEMENTAL_WAR -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF1E2236),
-            boardFrameInner = Color(0xFF0D101B),
-            boardBed = Color(0xFF111626),
-            tileSurfaceTop = Color(0xFF242D4A),
-            tileSurfaceBottom = Color(0xFF161D33),
-            tileBevelHighlight = Color.White.copy(alpha = 0.14f),
-            tileStroke = Color(0xFF56689E),
-            safeTileTop = Color(0xFF3E341A),
-            safeTileBottom = Color(0xFF241D0E),
+            boardFrameOuter = Color(0xFF693B25),
+            boardFrameInner = ChocolateDark,
+            boardBed = Color(0xFFF9E5D5),
+            tileSurfaceTop = Color(0xFFFFFBF4),
+            tileSurfaceBottom = Color(0xFFF7DEC8),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = ChocolateMilk,
+            safeTileTop = Color(0xFFFFECB8),
+            safeTileBottom = Color(0xFFF5D482),
             centerGlow = ArcadeOrange,
             modeTrim = ArcadeOrange,
             emblemKind = ModeEmblemKind.ELEMENTAL_WHEEL
         )
         GameMode.COSMIC_CHAOS -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF120E36),
-            boardFrameInner = Color(0xFF050717),
-            boardBed = Color(0xFF080A21),
-            tileSurfaceTop = Color(0xFF1A2252),
-            tileSurfaceBottom = Color(0xFF0E1336),
-            tileBevelHighlight = ElectricBlue.copy(alpha = 0.2f),
-            tileStroke = Color(0xFF5946BD),
-            safeTileTop = Color(0xFF28205A),
-            safeTileBottom = Color(0xFF151038),
+            boardFrameOuter = Color(0xFF4A2B5E),
+            boardFrameInner = Color(0xFF2D173D),
+            boardBed = Color(0xFFF0E4FB),
+            tileSurfaceTop = Color(0xFFFCF7FF),
+            tileSurfaceBottom = Color(0xFFE9D8FA),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF6B4899),
+            safeTileTop = Color(0xFFD9F3FF),
+            safeTileBottom = Color(0xFFB3E3FA),
             centerGlow = ElectricBlue,
-            modeTrim = ElectricBlue,
+            modeTrim = NeonPurple,
             emblemKind = ModeEmblemKind.COSMIC_PLANET
         )
         GameMode.KING_OF_THE_BOARD -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF2E2212),
-            boardFrameInner = Color(0xFF140F08),
-            boardBed = Color(0xFF19130B),
-            tileSurfaceTop = Color(0xFF362A19),
-            tileSurfaceBottom = Color(0xFF21190E),
-            tileBevelHighlight = GoldCoin.copy(alpha = 0.24f),
-            tileStroke = GoldCoin.copy(alpha = 0.55f),
-            safeTileTop = Color(0xFF4F3E18),
-            safeTileBottom = Color(0xFF2E220B),
+            boardFrameOuter = Color(0xFF6E431E),
+            boardFrameInner = ChocolateDark,
+            boardBed = Color(0xFFFBF0DA),
+            tileSurfaceTop = Color(0xFFFFFCF3),
+            tileSurfaceBottom = Color(0xFFF8E6C3),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF8A5922),
+            safeTileTop = Color(0xFFFFEBA8),
+            safeTileBottom = Color(0xFFF7D468),
             centerGlow = GoldCoin,
             modeTrim = GoldCoin,
             emblemKind = ModeEmblemKind.KING_CROWN
         )
         GameMode.ABSOLUTE_MADNESS -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF2C0B3F),
-            boardFrameInner = Color(0xFF14051F),
-            boardBed = Color(0xFF1A0729),
-            tileSurfaceTop = Color(0xFF3A1654),
-            tileSurfaceBottom = Color(0xFF230B36),
-            tileBevelHighlight = NeonPink.copy(alpha = 0.24f),
-            tileStroke = NeonPink.copy(alpha = 0.6f),
-            safeTileTop = Color(0xFF471F48),
-            safeTileBottom = Color(0xFF2B112E),
+            boardFrameOuter = Color(0xFF7D234E),
+            boardFrameInner = ChocolateDark,
+            boardBed = Color(0xFFFFE3EF),
+            tileSurfaceTop = Color(0xFFFFF6FA),
+            tileSurfaceBottom = Color(0xFFFFD1E5),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF9C2960),
+            safeTileTop = Color(0xFFFFF0C7),
+            safeTileBottom = Color(0xFFFCD983),
             centerGlow = NeonPink,
             modeTrim = NeonPink,
             emblemKind = ModeEmblemKind.MADNESS_NOVA
         )
         GameMode.HAUNTED_LUDO -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF1B1530),
-            boardFrameInner = Color(0xFF090714),
-            boardBed = Color(0xFF0D0A1B),
-            tileSurfaceTop = Color(0xFF241D40),
-            tileSurfaceBottom = Color(0xFF151029),
-            tileBevelHighlight = Color(0xFFB388FF).copy(alpha = 0.18f),
-            tileStroke = Color(0xFF6B52A3),
-            safeTileTop = Color(0xFF1A3832),
-            safeTileBottom = Color(0xFF0F211E),
-            centerGlow = Color(0xFF8A6BFF),
-            modeTrim = Color(0xFFB388FF),
+            boardFrameOuter = Color(0xFF4F345C),
+            boardFrameInner = Color(0xFF2D1B38),
+            boardBed = Color(0xFFF2E7FA),
+            tileSurfaceTop = Color(0xFFFCF8FF),
+            tileSurfaceBottom = Color(0xFFEAD9F7),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF6D4B82),
+            safeTileTop = Color(0xFFD5F7E6),
+            safeTileBottom = Color(0xFFADEAD0),
+            centerGlow = Color(0xFF8A54E6),
+            modeTrim = Color(0xFF9C5EFF),
             emblemKind = ModeEmblemKind.HAUNTED_SPIRIT
         )
         GameMode.LUDO_RUSH -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF102A3D),
-            boardFrameInner = Color(0xFF07131E),
-            boardBed = Color(0xFF0A1929),
-            tileSurfaceTop = Color(0xFF183652),
-            tileSurfaceBottom = Color(0xFF0E2136),
-            tileBevelHighlight = LimeGreen.copy(alpha = 0.22f),
-            tileStroke = ElectricBlue.copy(alpha = 0.65f),
-            safeTileTop = Color(0xFF1B3F3B),
-            safeTileBottom = Color(0xFF0F2625),
+            boardFrameOuter = Color(0xFF5E3426),
+            boardFrameInner = ChocolateDark,
+            boardBed = Color(0xFFEFF8F2),
+            tileSurfaceTop = Color(0xFFFFFCF7),
+            tileSurfaceBottom = Color(0xFFE0F4E8),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = ChocolateMilk,
+            safeTileTop = Color(0xFFD8F7EA),
+            safeTileBottom = Color(0xFFB4EDD6),
             centerGlow = LimeGreen,
             modeTrim = LimeGreen,
             emblemKind = ModeEmblemKind.RUSH_TURBO
         )
         GameMode.DREAM_LOGIC -> BoardVisualPalette(
-            boardFrameOuter = Color(0xFF261B47),
-            boardFrameInner = Color(0xFF100B22),
-            boardBed = Color(0xFF140E2B),
-            tileSurfaceTop = Color(0xFF2E2257),
-            tileSurfaceBottom = Color(0xFF1B1438),
-            tileBevelHighlight = Color(0xFFE0B0FF).copy(alpha = 0.24f),
-            tileStroke = Color(0xFFB388FF).copy(alpha = 0.6f),
-            safeTileTop = Color(0xFF3E2963),
-            safeTileBottom = Color(0xFF251740),
-            centerGlow = Color(0xFFE0B0FF),
-            modeTrim = Color(0xFFE0B0FF),
+            boardFrameOuter = Color(0xFF633669),
+            boardFrameInner = Color(0xFF391B3D),
+            boardBed = Color(0xFFFAEAF8),
+            tileSurfaceTop = Color(0xFFFFF7FE),
+            tileSurfaceBottom = Color(0xFFF5DDF3),
+            tileBevelHighlight = Color.White.copy(alpha = 0.65f),
+            tileStroke = Color(0xFF854D8D),
+            safeTileTop = Color(0xFFF0DFFF),
+            safeTileBottom = Color(0xFFDFBDFC),
+            centerGlow = Color(0xFFB87BFF),
+            modeTrim = Color(0xFFB87BFF),
             emblemKind = ModeEmblemKind.DREAM_PRISM
         )
         else -> {
@@ -167,57 +168,57 @@ object BoardVisualThemeResolver {
             }
             when (theme) {
                 BoardTheme.NEON_ARCADE -> BoardVisualPalette(
-                    boardFrameOuter = Color(0xFF1C2752),
-                    boardFrameInner = ArcadeNavyDeep,
-                    boardBed = Color(0xFF0B112B),
-                    tileSurfaceTop = Color(0xFF1E2B5C),
-                    tileSurfaceBottom = Color(0xFF121B3D),
-                    tileBevelHighlight = Color.White.copy(alpha = 0.16f),
-                    tileStroke = Color(0xFF3A4E94),
-                    safeTileTop = Color(0xFF3A341C),
-                    safeTileBottom = Color(0xFF211D0E),
-                    centerGlow = NeonPurple,
-                    modeTrim = ElectricBlue,
-                    emblemKind = emblem
-                )
-                BoardTheme.CYBER_VIOLET -> BoardVisualPalette(
-                    boardFrameOuter = Color(0xFF2E1759),
-                    boardFrameInner = Color(0xFF110724),
-                    boardBed = Color(0xFF160A2E),
-                    tileSurfaceTop = Color(0xFF331B61),
-                    tileSurfaceBottom = Color(0xFF1E0E3D),
-                    tileBevelHighlight = NeonPink.copy(alpha = 0.2f),
-                    tileStroke = Color(0xFF6B36BF),
-                    safeTileTop = Color(0xFF472357),
-                    safeTileBottom = Color(0xFF291233),
+                    boardFrameOuter = Color(0xFF5D3123), // Rich Chocolate Wood Tray
+                    boardFrameInner = ChocolateDark,
+                    boardBed = Color(0xFFFFEFE6), // Strawberry Cream Tray Bed
+                    tileSurfaceTop = Color(0xFFFFFBF6), // Whipped Cream Tile
+                    tileSurfaceBottom = Color(0xFFFBE2D6), // Warm Peach-Cocoa Edge
+                    tileBevelHighlight = Color.White.copy(alpha = 0.72f),
+                    tileStroke = ChocolateMilk,
+                    safeTileTop = Color(0xFFFFF0C4),
+                    safeTileBottom = Color(0xFFF7D686),
                     centerGlow = NeonPink,
                     modeTrim = NeonPink,
                     emblemKind = emblem
                 )
+                BoardTheme.CYBER_VIOLET -> BoardVisualPalette(
+                    boardFrameOuter = Color(0xFF8A2B5E), // Bubblegum Berry Fudge Tray
+                    boardFrameInner = Color(0xFF4F1634),
+                    boardBed = Color(0xFFFFE6F2),
+                    tileSurfaceTop = Color(0xFFFFF7FB),
+                    tileSurfaceBottom = Color(0xFFFFD4E8),
+                    tileBevelHighlight = Color.White.copy(alpha = 0.72f),
+                    tileStroke = Color(0xFF8C3665),
+                    safeTileTop = Color(0xFFF2DEFF),
+                    safeTileBottom = Color(0xFFDAB6FC),
+                    centerGlow = NeonPurple,
+                    modeTrim = NeonPink,
+                    emblemKind = emblem
+                )
                 BoardTheme.SOLAR_FLARE -> BoardVisualPalette(
-                    boardFrameOuter = Color(0xFF381A12),
-                    boardFrameInner = Color(0xFF180B08),
-                    boardBed = Color(0xFF1F0E0A),
-                    tileSurfaceTop = Color(0xFF422118),
-                    tileSurfaceBottom = Color(0xFF29130D),
-                    tileBevelHighlight = ArcadeOrange.copy(alpha = 0.2f),
-                    tileStroke = Color(0xFF874126),
-                    safeTileTop = Color(0xFF4F3214),
-                    safeTileBottom = Color(0xFF2E1B09),
+                    boardFrameOuter = Color(0xFF7D451B), // Caramel Toffee Tray
+                    boardFrameInner = Color(0xFF47240B),
+                    boardBed = Color(0xFFFFF1DF),
+                    tileSurfaceTop = Color(0xFFFFFBF3),
+                    tileSurfaceBottom = Color(0xFFFDE0BE),
+                    tileBevelHighlight = Color.White.copy(alpha = 0.72f),
+                    tileStroke = Color(0xFF8A5124),
+                    safeTileTop = Color(0xFFFFEAC2),
+                    safeTileBottom = Color(0xFFF5CA76),
                     centerGlow = ArcadeOrange,
                     modeTrim = ArcadeOrange,
                     emblemKind = emblem
                 )
                 BoardTheme.EMERALD_MATRIX -> BoardVisualPalette(
-                    boardFrameOuter = Color(0xFF0E3026),
-                    boardFrameInner = Color(0xFF051410),
-                    boardBed = Color(0xFF071B15),
-                    tileSurfaceTop = Color(0xFF153D32),
-                    tileSurfaceBottom = Color(0xFF0B241D),
-                    tileBevelHighlight = LimeGreen.copy(alpha = 0.2f),
-                    tileStroke = Color(0xFF267860),
-                    safeTileTop = Color(0xFF1F4A2F),
-                    safeTileBottom = Color(0xFF11291B),
+                    boardFrameOuter = Color(0xFF285C47), // Mint Chocolate Chip Tray
+                    boardFrameInner = Color(0xFF153628),
+                    boardBed = Color(0xFFEAF9F2),
+                    tileSurfaceTop = Color(0xFFF8FFFC),
+                    tileSurfaceBottom = Color(0xFFD3F2E4),
+                    tileBevelHighlight = Color.White.copy(alpha = 0.72f),
+                    tileStroke = Color(0xFF2E6B51),
+                    safeTileTop = Color(0xFFFFF3C7),
+                    safeTileBottom = Color(0xFFF2D680),
                     centerGlow = LimeGreen,
                     modeTrim = LimeGreen,
                     emblemKind = emblem

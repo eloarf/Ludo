@@ -16,6 +16,10 @@ open class ClassicRules : ModeRules {
         return config.safeSquaresEnabled && trackIndex in boardSpec.safeTrackIndices
     }
 
+    override fun isSafeSquare(trackIndex: Int, state: GameState): Boolean {
+        return state.rulesConfig.safeSquaresEnabled && trackIndex in state.boardSpec.safeTrackIndices
+    }
+
     override fun isTeammate(a: PlayerState, b: PlayerState): Boolean = a.seat == b.seat
 
     override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, config: RulesConfig): Boolean {
@@ -26,7 +30,7 @@ open class ClassicRules : ModeRules {
     }
 
     override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, state: GameState): Boolean {
-        if (defender.isEliminated || attacker.isEliminated) return false
+        if (defender.isEliminated || attacker.isEliminated || defender.isFinishedMatch) return false
         if (isTeammate(attacker, defender)) return false
         if (isSafeSquare(trackIndex, state)) return false
         return true
@@ -35,13 +39,14 @@ open class ClassicRules : ModeRules {
     override fun supportsUndo(config: RulesConfig): Boolean = config.allowUndoInClassic
 
     override fun checkVictory(state: GameState): WinResult? {
+        val spec = state.boardSpec
         val winner = state.activePlayers().firstOrNull { player ->
-            state.tokensFor(player.seat).count { it.isFinished(boardSpec) } >= boardSpec.tokensPerPlayer
+            state.tokensFor(player.seat).count { it.isFinished(spec) } >= spec.tokensPerPlayer
         } ?: return null
         return WinResult(
             seat = winner.seat,
             winnerTeamId = null,
-            reason = "${winner.name} brought all ${boardSpec.tokensPerPlayer} tokens home!"
+            reason = "${winner.name} brought all ${spec.tokensPerPlayer} tokens home!"
         )
     }
 }

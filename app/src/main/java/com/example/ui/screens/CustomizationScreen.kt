@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.database.AchievementRecordEntity
 import com.example.data.database.PlayerProfileEntity
@@ -46,6 +47,7 @@ import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.PlayerAvatarBadge
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.components.SingleDieCanvas
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
@@ -117,7 +119,6 @@ fun CustomizationScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Live Avatar Preview + Collection Filters
                     item {
                         ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.55f)) {
                             Row(
@@ -136,7 +137,7 @@ fun CustomizationScreen(
                                     Text(
                                         "${preferences.cosmetics.avatar.title} • ${preferences.cosmetics.profileFrame.title}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = ElectricBlue
+                                        color = ChocolateDark
                                     )
                                 }
                             }
@@ -161,8 +162,7 @@ fun CustomizationScreen(
                         }
                     }
 
-                    // Board Themes
-                    item { SectionHeader("Board Themes", ElectricBlue) }
+                    item { SectionHeader("Board Themes", ChocolateDark) }
                     items(BoardTheme.entries.filter { matchesCollection(it.collection) }) { theme ->
                         val unlocked = isUnlocked(theme.unlockLevel, theme.requiredAchievementId)
                         val selected = preferences.cosmetics.boardTheme == theme
@@ -176,7 +176,6 @@ fun CustomizationScreen(
                         )
                     }
 
-                    // Token Skins
                     item { SectionHeader("Token Skins", NeonPink) }
                     items(TokenSkin.entries.filter { matchesCollection(it.collection) }) { skin ->
                         val unlocked = isUnlocked(skin.unlockLevel, skin.requiredAchievementId)
@@ -191,16 +190,15 @@ fun CustomizationScreen(
                         )
                     }
 
-                    // Dice Styles
-                    item { SectionHeader("Dice Styles", GoldCoin) }
+                    item { SectionHeader("Dice Styles", ChocolateDark) }
                     items(DiceStyle.entries.filter { matchesCollection(it.collection) }) { style ->
                         val unlocked = isUnlocked(style.unlockLevel, style.requiredAchievementId)
                         val selected = preferences.cosmetics.diceStyle == style
                         ArcadeCard(
                             borderColor = when {
                                 selected -> LimeGreen
-                                unlocked -> GoldCoin.copy(alpha = 0.5f)
-                                else -> TextMuted.copy(alpha = 0.3f)
+                                unlocked -> GoldCoin.copy(alpha = 0.65f)
+                                else -> TextMuted.copy(alpha = 0.35f)
                             },
                             onClick = if (unlocked) ({ onSelectDiceStyle(style) }) else null
                         ) {
@@ -232,7 +230,6 @@ fun CustomizationScreen(
                         }
                     }
 
-                    // Backgrounds
                     item { SectionHeader("Arena Backgrounds", NeonPurple) }
                     items(AppBackgroundStyle.entries.filter { matchesCollection(it.collection) }) { bg ->
                         val unlocked = isUnlocked(bg.unlockLevel, null)
@@ -247,8 +244,7 @@ fun CustomizationScreen(
                         )
                     }
 
-                    // Victory Effects
-                    item { SectionHeader("Victory Effects", LimeGreen) }
+                    item { SectionHeader("Victory Effects", ChocolateDark) }
                     items(VictoryEffectStyle.entries.filter { matchesCollection(it.collection) }) { fx ->
                         val unlocked = isUnlocked(fx.unlockLevel, fx.requiredAchievementId)
                         val selected = preferences.cosmetics.victoryEffect == fx
@@ -262,8 +258,7 @@ fun CustomizationScreen(
                         )
                     }
 
-                    // Avatars
-                    item { SectionHeader("Player Avatars", ElectricBlue) }
+                    item { SectionHeader("Player Avatars", ChocolateDark) }
                     items(PlayerAvatar.entries.filter { matchesCollection(it.collection) }) { avatar ->
                         val unlocked = isUnlocked(avatar.unlockLevel, avatar.requiredAchievementId)
                         val selected = preferences.cosmetics.avatar == avatar
@@ -277,8 +272,7 @@ fun CustomizationScreen(
                         )
                     }
 
-                    // Animated Profile Frames
-                    item { SectionHeader("Animated Profile Frames", GoldCoin) }
+                    item { SectionHeader("Animated Profile Frames", ChocolateDark) }
                     items(ProfileFrame.entries.filter { matchesCollection(it.collection) }) { frame ->
                         val unlocked = isUnlocked(frame.unlockLevel, frame.requiredAchievementId)
                         val selected = preferences.cosmetics.profileFrame == frame
@@ -300,7 +294,7 @@ fun CustomizationScreen(
 }
 
 @Composable
-private fun SectionHeader(title: String, color: androidx.compose.ui.graphics.Color) {
+private fun SectionHeader(title: String, color: Color) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleLarge,
@@ -321,8 +315,8 @@ private fun CosmeticOptionCard(
     ArcadeCard(
         borderColor = when {
             selected -> LimeGreen
-            unlocked -> ElectricBlue.copy(alpha = 0.45f)
-            else -> TextMuted.copy(alpha = 0.3f)
+            unlocked -> ElectricBlue.copy(alpha = 0.5f)
+            else -> TextMuted.copy(alpha = 0.35f)
         },
         onClick = if (unlocked) onClick else null
     ) {

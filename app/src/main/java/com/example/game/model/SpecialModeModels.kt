@@ -53,6 +53,8 @@ enum class ElementType(
             SeatColor.BLUE -> WATER
             SeatColor.GREEN -> EARTH
             SeatColor.ORANGE -> LIGHTNING
+            SeatColor.PURPLE -> LIGHTNING
+            SeatColor.YELLOW -> FIRE
         }
     }
 }

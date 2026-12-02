@@ -37,11 +37,11 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerProfileEntity())
 
     val preferences: StateFlow<UserPreferences> = prefsRepository.preferencesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserPreferences())
 
     val savedMatchPreview: StateFlow<GameState?> = prefsRepository.preferencesFlow
         .map { prefs -> prefs.savedMatchJson?.let { gameRepository.deserializeMatch(it) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
@@ -75,9 +75,39 @@ class HomeViewModel(
         }
     }
 
+    fun addCustomMusicTrack(uri: String, displayName: String) {
+        viewModelScope.launch {
+            prefsRepository.addCustomMusicTrack(uri, displayName, replaceLastIfFull = false)
+        }
+    }
+
+    fun removeCustomMusicTrack(index: Int) {
+        viewModelScope.launch {
+            prefsRepository.removeCustomMusicTrack(index)
+        }
+    }
+
+    fun selectCustomMusicTrack(index: Int) {
+        viewModelScope.launch {
+            prefsRepository.selectCustomMusicTrack(index)
+        }
+    }
+
+    fun stepCustomMusicTrack(delta: Int) {
+        viewModelScope.launch {
+            prefsRepository.stepMusicTrack(delta)
+        }
+    }
+
     fun clearCustomMusic() {
         viewModelScope.launch {
             prefsRepository.clearCustomMusic()
+        }
+    }
+
+    fun markModeTutorialSeen(modeName: String) {
+        viewModelScope.launch {
+            prefsRepository.markModeTutorialSeen(modeName)
         }
     }
 

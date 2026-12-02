@@ -34,7 +34,7 @@ object EventManager {
 
         if (lab.teleportationEnabled && ownOnTrack.isNotEmpty()) {
             val validPortals = ownOnTrack.flatMap { tok ->
-                validPortalProgresses(current.seat, tok, spec.portalTrackIndices, spec.trackLength, spec.maxTrackSteps)
+                validPortalProgresses(current.seat, tok, spec)
             }
             if (validPortals.isNotEmpty()) candidates += ChaosEventType.TELEPORT
         }
@@ -85,9 +85,9 @@ object EventManager {
         return when (type) {
             ChaosEventType.TELEPORT -> {
                 val token = ownOnTrack.firstOrNull { tok ->
-                    validPortalProgresses(current.seat, tok, spec.portalTrackIndices, spec.trackLength, spec.maxTrackSteps).isNotEmpty()
+                    validPortalProgresses(current.seat, tok, spec).isNotEmpty()
                 } ?: ownOnTrack.random(random)
-                val options = validPortalProgresses(current.seat, token, spec.portalTrackIndices, spec.trackLength, spec.maxTrackSteps)
+                val options = validPortalProgresses(current.seat, token, spec)
                 val (portalIdx, targetProg) = options.random(random)
                 PendingChaosEvent(
                     type = ChaosEventType.TELEPORT,
@@ -277,8 +277,8 @@ object EventManager {
                     val t2Safe = idx2 != null && rules.isSafeSquare(idx2, state)
                     val t1Safe = idx1 != null && rules.isSafeSquare(idx1, state)
                     if (idx1 != null && idx2 != null && !t1.hasShield && !t2.hasShield && !t1Safe && !t2Safe) {
-                        val newProg1 = progressForTrackIndex(t1.owner, idx2, spec.trackLength)
-                        val newProg2 = progressForTrackIndex(t2.owner, idx1, spec.trackLength)
+                        val newProg1 = progressForTrackIndex(t1.owner, idx2, spec)
+                        val newProg2 = progressForTrackIndex(t2.owner, idx1, spec)
                         if (newProg1 in 0..spec.maxTrackSteps && newProg2 in 0..spec.maxTrackSteps) {
                             nextTokens = nextTokens.map { t ->
                                 when {
@@ -348,6 +348,18 @@ object EventManager {
             }
         }
 
+        val logEntry = com.example.game.engine.EventLogEntry(
+            id = (state.eventHistory.lastOrNull()?.id ?: 0) + 1,
+            turnNumber = state.turnNumber,
+            title = event.title,
+            description = event.description,
+            affectedPlayerName = nextPlayers.firstOrNull { it.seat == event.affectedSeat }?.name,
+            isHazard = event.type == ChaosEventType.METEOR_SHOWER ||
+                event.type == ChaosEventType.TRAP ||
+                event.type == ChaosEventType.SLOW_CURSE ||
+                event.type == ChaosEventType.REVERSE
+        )
+
         val updatedState = state.copy(
             players = nextPlayers,
             tokens = nextTokens,
@@ -358,6 +370,7 @@ object EventManager {
             pendingChaosEvent = null,
             luckySevenRemaining = luckyRemaining,
             turnCountSinceChaos = 0,
+            eventHistory = (state.eventHistory + logEntry).takeLast(50),
             statusMessage = banner
         )
         return updatedState to effects
@@ -390,7 +403,7 @@ object EventManager {
         return state.tokens.filter { tok ->
             val ownerState = state.playerFor(tok.owner)
             tok.owner != currentSeat &&
-                !ownerState.isEliminated &&
+                ownerState.isMatchActive &&
                 tok.isOnMainTrack(spec) &&
                 !tok.hasShield &&
                 tok.globalTrackIndex(spec)?.let { !rules.isSafeSquare(it, state) } == true
@@ -400,15 +413,17 @@ object EventManager {
     private fun validPortalProgresses(
         seat: SeatColor,
         token: TokenState,
-        portals: List<Int>,
-        trackLength: Int,
-        maxTrackSteps: Int
+        spec: com.example.game.model.BoardSpec
     ): List<Pair<Int, Int>> {
-        val start = seat.standardStartIndex
-        return portals.mapNotNull { idx ->
-            val prog = (idx - start + trackLength) % trackLength
-            if (prog in 0..maxTrackSteps && prog != token.progress) idx to prog else null
+        val start = spec.startIndexFor(seat)
+        return spec.portalTrackIndices.mapNotNull { idx ->
+            val prog = (idx - start + spec.trackLength) % spec.trackLength
+            if (prog in 0..spec.maxTrackSteps && prog != token.progress) idx to prog else null
         }
+    }
+
+    fun progressForTrackIndex(seat: SeatColor, trackIndex: Int, spec: com.example.game.model.BoardSpec): Int {
+        return (trackIndex - spec.startIndexFor(seat) + spec.trackLength) % spec.trackLength
     }
 
     fun progressForTrackIndex(seat: SeatColor, trackIndex: Int, trackLength: Int): Int {
@@ -431,8 +446,8 @@ object EventManager {
                 val oppIdx = opp.globalTrackIndex(spec) ?: continue
                 if (rules.isSafeSquare(oppIdx, state)) continue
                 if (myIdx == oppIdx) continue
-                val newMyProg = progressForTrackIndex(mine.owner, oppIdx, spec.trackLength)
-                val newOppProg = progressForTrackIndex(opp.owner, myIdx, spec.trackLength)
+                val newMyProg = progressForTrackIndex(mine.owner, oppIdx, spec)
+                val newOppProg = progressForTrackIndex(opp.owner, myIdx, spec)
                 if (newMyProg in 0..spec.maxTrackSteps && newOppProg in 0..spec.maxTrackSteps) {
                     return mine to opp
                 }

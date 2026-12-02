@@ -8,7 +8,7 @@ import com.example.game.model.RulesConfig
 open class ChaosRules : ClassicRules() {
 
     override fun isSafeSquare(trackIndex: Int, state: GameState): Boolean {
-        val baseSafe = super.isSafeSquare(trackIndex, state.rulesConfig)
+        val baseSafe = super.isSafeSquare(trackIndex, state)
         val sanctuarySafe = state.transformedTiles.any {
             it.trackIndex == trackIndex && it.type == BoardTransformType.SAFE_SANCTUARY
         }

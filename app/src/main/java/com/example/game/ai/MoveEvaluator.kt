@@ -51,7 +51,7 @@ object MoveEvaluator {
                 val targetOnTile = if (destIdx != null) {
                     state.tokens.firstOrNull {
                         it.owner != current.seat &&
-                            !state.playerFor(it.owner).isEliminated &&
+                            state.playerFor(it.owner).isMatchActive &&
                             it.globalTrackIndex(spec) == destIdx
                     }
                 } else null
@@ -102,7 +102,7 @@ object MoveEvaluator {
                     it.linkedTrackIndex != null
             }
             if (portal?.linkedTrackIndex != null) {
-                val warpedProg = EventManager.progressForTrackIndex(current.seat, portal.linkedTrackIndex, spec.trackLength)
+                val warpedProg = EventManager.progressForTrackIndex(current.seat, portal.linkedTrackIndex, spec)
                 val progGain = warpedProg - move.toProgress
                 score += progGain * 1.4
                 destTrackIdx = portal.linkedTrackIndex
@@ -170,7 +170,7 @@ object MoveEvaluator {
                     it.trackIndex == destTrackIdx && it.kind == SpecialTileKind.SPIRIT_GATE && it.linkedTrackIndex != null
                 }
                 if (spiritGate?.linkedTrackIndex != null) {
-                    val warpedProg = EventManager.progressForTrackIndex(current.seat, spiritGate.linkedTrackIndex, spec.trackLength)
+                    val warpedProg = EventManager.progressForTrackIndex(current.seat, spiritGate.linkedTrackIndex, spec)
                     if (warpedProg > move.toProgress) {
                         score += (warpedProg - move.toProgress) * 1.3
                     }
@@ -248,7 +248,7 @@ object MoveEvaluator {
         var threats = 0.0
         for (opp in state.tokens) {
             val oppState = state.playerFor(opp.owner)
-            if (oppState.isEliminated || rules.isTeammate(me, oppState)) continue
+            if (!oppState.isMatchActive || rules.isTeammate(me, oppState)) continue
             val oppIdx = opp.globalTrackIndex(spec) ?: continue
             val dist = (trackIdx - oppIdx + spec.trackLength) % spec.trackLength
             val maxThreatRange = if (oppState.doubleDiceNextTurn) 12 else 6
@@ -270,7 +270,7 @@ object MoveEvaluator {
         var pressure = 0.0
         for (opp in state.tokens) {
             val oppState = state.playerFor(opp.owner)
-            if (oppState.isEliminated || rules.isTeammate(me, oppState)) continue
+            if (!oppState.isMatchActive || rules.isTeammate(me, oppState)) continue
             val oppIdx = opp.globalTrackIndex(spec) ?: continue
             if (rules.isSafeSquare(oppIdx, state) || opp.hasShield) continue
             val dist = (oppIdx - trackIdx + spec.trackLength) % spec.trackLength
@@ -311,7 +311,7 @@ object MoveEvaluator {
                 if (!state.rulesConfig.chaosLab.teleportationEnabled || ownTrack.isEmpty()) return null
                 val candidate = ownTrack.firstOrNull { tok ->
                     spec.portalTrackIndices.any { portalIdx ->
-                        val prog = EventManager.progressForTrackIndex(current.seat, portalIdx, spec.trackLength)
+                        val prog = EventManager.progressForTrackIndex(current.seat, portalIdx, spec)
                         prog in 0..spec.maxTrackSteps && prog - tok.progress >= 8
                     }
                 } ?: return null
@@ -322,12 +322,12 @@ object MoveEvaluator {
                 val myTrailing = ownTrack.filter { !it.hasShield }.minByOrNull { it.progress } ?: return null
                 val oppTokens = state.tokens.filter { t ->
                     val o = state.playerFor(t.owner)
-                    t.owner != current.seat && !o.isEliminated && t.isOnMainTrack(spec) && !t.hasShield &&
+                    t.owner != current.seat && o.isMatchActive && t.isOnMainTrack(spec) && !t.hasShield &&
                         t.globalTrackIndex(spec)?.let { !rules.isSafeSquare(it, state) } == true
                 }
                 val pair = EventManager.findLegalSwapPair(listOf(myTrailing), oppTokens, state) ?: return null
                 val idxOpp = pair.second.globalTrackIndex(spec) ?: return null
-                val newProg = EventManager.progressForTrackIndex(current.seat, idxOpp, spec.trackLength)
+                val newProg = EventManager.progressForTrackIndex(current.seat, idxOpp, spec)
                 if (newProg - pair.first.progress >= 8) {
                     AbilityDecision(
                         targetTokenId = pair.first.id,
@@ -397,7 +397,9 @@ object MoveEvaluator {
             GameMode.DREAM_LOGIC -> {
                 val lucid = state.specialState.lucidFor(current.seat) ?: return null
                 if (lucid.charges <= 0 || lucid.lucidActiveThisTurn) return null
-                val nearHome = state.tokensFor(current.seat).any { it.progress >= 42 && !it.isFinished(spec) }
+                val nearHome = state.tokensFor(current.seat).any {
+                    it.progress >= (spec.maxTrackSteps - 8).coerceAtLeast(10) && !it.isFinished(spec)
+                }
                 if (nearHome && (state.specialState.activeDreamRule == DreamRuleType.REVERSE_DREAM ||
                         state.specialState.activeDreamRule == DreamRuleType.DREAM_SHIFT)
                 ) {

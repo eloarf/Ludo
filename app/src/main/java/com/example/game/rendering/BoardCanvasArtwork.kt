@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.example.game.engine.GameState
 import com.example.game.engine.TurnPhase
+import com.example.game.model.BoardSpec
 import com.example.game.model.BoardTransformType
 import com.example.game.model.DreamRuleType
 import com.example.game.model.ElementType
@@ -18,16 +19,17 @@ import com.example.game.model.GameMode
 import com.example.game.model.SeatColor
 import com.example.game.model.SpecialTileKind
 import com.example.game.model.TokenSkin
-import com.example.game.model.TreasureKind
-import com.example.ui.theme.ArcadeNavy
 import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.WarmCream
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -39,12 +41,18 @@ internal class BoardPathCache {
 }
 
 internal fun DrawScope.drawTabletopCornerBases(
-    isSpeed: Boolean,
+    spec: BoardSpec,
     cell: Float,
     palette: BoardVisualPalette,
     state: GameState,
     pulse: Float
 ) {
+    if (BoardCoordinates.isRadialNGon(spec)) {
+        drawRadialPocketBases(spec, cell, palette, state, pulse)
+        return
+    }
+
+    val isSpeed = spec.isSpeedBoard
     val boxCells = if (isSpeed) 3f else 6f
     val cornerMap = listOf(
         SeatColor.BLUE to Offset(0f, 0f),
@@ -64,22 +72,22 @@ internal fun DrawScope.drawTabletopCornerBases(
 
         val boxTopLeft = origin + Offset(cell * 0.12f, cell * 0.12f)
         val boxSize = Size(boxPx - cell * 0.24f, boxPx - cell * 0.24f)
-        val cornerRad = CornerRadius(cell * 0.56f, cell * 0.56f)
+        val cornerRad = CornerRadius(cell * 0.65f, cell * 0.65f)
 
-        // Tabletop corner shadow
+        // Warm chocolate drop shadow
         drawRoundRect(
-            color = Color.Black.copy(alpha = 0.42f),
+            color = ChocolateDark.copy(alpha = 0.24f),
             topLeft = boxTopLeft + Offset(0f, cell * 0.08f),
             size = boxSize,
             cornerRadius = cornerRad
         )
 
-        // Outer painted corner pad
+        // Bubblegum / Candy corner pad
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    accent.copy(alpha = if (isActiveSeat) 0.44f else 0.14f),
-                    dark.copy(alpha = if (isActiveSeat) 0.85f else 0.25f)
+                    accent.copy(alpha = if (isActiveSeat) 0.90f else 0.22f),
+                    dark.copy(alpha = if (isActiveSeat) 0.95f else 0.30f)
                 ),
                 start = boxTopLeft,
                 end = boxTopLeft + Offset(boxSize.width, boxSize.height)
@@ -89,28 +97,28 @@ internal fun DrawScope.drawTabletopCornerBases(
             cornerRadius = cornerRad
         )
 
-        // Inner recessed yard card
-        val inset = cell * 0.42f
+        // Inner whipped-cream pocket card
+        val inset = cell * 0.44f
         val innerTopLeft = boxTopLeft + Offset(inset, inset)
         val innerSize = Size(boxSize.width - inset * 2f, boxSize.height - inset * 2f)
-        val innerRad = CornerRadius(cell * 0.40f, cell * 0.40f)
+        val innerRad = CornerRadius(cell * 0.44f, cell * 0.44f)
         drawRoundRect(
             brush = Brush.verticalGradient(
-                listOf(palette.tileSurfaceTop, palette.boardBed)
+                listOf(WarmCream, palette.tileSurfaceBottom)
             ),
             topLeft = innerTopLeft,
             size = innerSize,
             cornerRadius = innerRad
         )
         drawRoundRect(
-            color = Color.White.copy(alpha = if (isActiveSeat) 0.14f else 0.04f),
+            color = ChocolateMilk.copy(alpha = if (isActiveSeat) 0.45f else 0.15f),
             topLeft = innerTopLeft,
             size = innerSize,
             cornerRadius = innerRad,
-            style = Stroke(width = cell * 0.03f)
+            style = Stroke(width = cell * 0.04f)
         )
 
-        // Corner rivets for physical board polish
+        // Candy sprinkle dots in corners
         if (!isSpeed && isActiveSeat) {
             val rivetOff = cell * 0.26f
             val rivets = listOf(
@@ -120,42 +128,42 @@ internal fun DrawScope.drawTabletopCornerBases(
                 boxTopLeft + Offset(boxSize.width - rivetOff, boxSize.height - rivetOff)
             )
             for (r in rivets) {
-                drawCircle(color = palette.modeTrim.copy(alpha = 0.55f), radius = cell * 0.06f, center = r)
+                drawCircle(color = Color.White.copy(alpha = 0.80f), radius = cell * 0.065f, center = r)
             }
         }
 
-        // Turn beacon / frame border
+        // Active turn halo
         if (isCurrentTurn) {
             drawRoundRect(
-                color = accent.copy(alpha = 0.35f + 0.35f * pulse),
-                topLeft = boxTopLeft - Offset(cell * 0.04f, cell * 0.04f),
-                size = Size(boxSize.width + cell * 0.08f, boxSize.height + cell * 0.08f),
+                color = accent.copy(alpha = 0.38f + 0.35f * pulse),
+                topLeft = boxTopLeft - Offset(cell * 0.05f, cell * 0.05f),
+                size = Size(boxSize.width + cell * 0.10f, boxSize.height + cell * 0.10f),
                 cornerRadius = cornerRad,
                 style = Stroke(width = cell * 0.14f)
             )
         }
         drawRoundRect(
-            color = if (isCurrentTurn) Color.White else accent.copy(alpha = if (isActiveSeat) 0.9f else 0.25f),
+            color = if (isCurrentTurn) Color.White else ChocolateDark.copy(alpha = if (isActiveSeat) 0.72f else 0.25f),
             topLeft = boxTopLeft,
             size = boxSize,
             cornerRadius = cornerRad,
-            style = Stroke(width = if (isCurrentTurn) cell * 0.09f else cell * 0.05f)
+            style = Stroke(width = if (isCurrentTurn) cell * 0.09f else cell * 0.055f)
         )
 
-        // Sculpted token sockets inside the base
+        // Sculpted cream sockets inside the base
         val slotCount = state.boardSpec.tokensPerPlayer
         for (i in 0 until slotCount) {
             val slotNorm = BoardCoordinates.baseSlotNormalized(seat, i, state.boardSpec)
             val c = Offset(slotNorm.x * size.minDimension, slotNorm.y * size.minDimension)
             val sockR = cell * 0.50f
             drawCircle(
-                color = Color.Black.copy(alpha = 0.5f),
+                color = ChocolateDark.copy(alpha = 0.22f),
                 radius = sockR,
                 center = c + Offset(0f, cell * 0.04f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(palette.boardFrameInner, dark.copy(alpha = 0.65f)),
+                    colors = listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.52f)),
                     center = c,
                     radius = sockR
                 ),
@@ -163,7 +171,89 @@ internal fun DrawScope.drawTabletopCornerBases(
                 center = c
             )
             drawCircle(
-                color = accent.copy(alpha = if (isActiveSeat) 0.85f else 0.28f),
+                color = dark.copy(alpha = if (isActiveSeat) 0.75f else 0.28f),
+                radius = sockR,
+                center = c,
+                style = Stroke(width = cell * 0.055f)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawRadialPocketBases(
+    spec: BoardSpec,
+    cell: Float,
+    palette: BoardVisualPalette,
+    state: GameState,
+    pulse: Float
+) {
+    val boardSide = size.minDimension
+    val activeSeats = state.activePlayers().map { it.seat }.toSet()
+    val matchSeats = SeatColor.forPlayerCount(spec.playerCount)
+    val currentTurnSeat = state.currentPlayer.seat
+    val pocketRadius = when (spec.playerCount) {
+        3 -> boardSide * 0.105f
+        5 -> boardSide * 0.075f
+        else -> boardSide * 0.068f
+    }
+
+    for (seat in matchSeats) {
+        val accent = seatAccentColor(seat)
+        val dark = seatDarkColor(seat)
+        val isActiveSeat = seat in activeSeats
+        val isCurrentTurn = seat == currentTurnSeat && state.phase != TurnPhase.GAME_OVER
+        val centerNorm = BoardCoordinates.radialBaseCenterNormalized(seat, spec)
+        val center = Offset(centerNorm.x * boardSide, centerNorm.y * boardSide)
+
+        // Drop shadow
+        drawCircle(
+            color = ChocolateDark.copy(alpha = 0.24f),
+            radius = pocketRadius,
+            center = center + Offset(0f, cell * 0.08f)
+        )
+        // Outer candy ring
+        drawCircle(
+            brush = Brush.linearGradient(
+                listOf(
+                    accent.copy(alpha = if (isActiveSeat) 0.92f else 0.25f),
+                    dark.copy(alpha = if (isActiveSeat) 0.95f else 0.30f)
+                )
+            ),
+            radius = pocketRadius,
+            center = center
+        )
+        // Inner warm cream pocket
+        drawCircle(
+            brush = Brush.verticalGradient(listOf(WarmCream, palette.tileSurfaceBottom)),
+            radius = pocketRadius * 0.80f,
+            center = center
+        )
+        if (isCurrentTurn) {
+            drawCircle(
+                color = accent.copy(alpha = 0.40f + 0.35f * pulse),
+                radius = pocketRadius * 1.12f,
+                center = center,
+                style = Stroke(width = cell * 0.14f)
+            )
+        }
+        drawCircle(
+            color = if (isCurrentTurn) Color.White else ChocolateDark.copy(alpha = 0.72f),
+            radius = pocketRadius,
+            center = center,
+            style = Stroke(width = if (isCurrentTurn) cell * 0.09f else cell * 0.055f)
+        )
+
+        val sockR = if (spec.isSpeedBoard) pocketRadius * 0.45f else pocketRadius * 0.25f
+        for (i in 0 until spec.tokensPerPlayer) {
+            val slotNorm = BoardCoordinates.baseSlotNormalized(seat, i, spec)
+            val c = Offset(slotNorm.x * boardSide, slotNorm.y * boardSide)
+            drawCircle(
+                color = accent.copy(alpha = 0.28f),
+                radius = sockR,
+                center = c
+            )
+            drawCircle(
+                color = dark.copy(alpha = 0.70f),
                 radius = sockR,
                 center = c,
                 style = Stroke(width = cell * 0.05f)
@@ -196,17 +286,17 @@ internal fun DrawScope.drawIllustratedTrackTile(
     val tileSide = cell * 0.90f
     val topLeft = Offset(center.x - tileSide / 2f, center.y - tileSide / 2f)
     val tileSize = Size(tileSide, tileSide)
-    val rad = CornerRadius(cell * 0.19f, cell * 0.19f)
+    val rad = CornerRadius(cell * 0.22f, cell * 0.22f)
 
-    // 1. Soft tabletop tile shadow
+    // 1. Soft cocoa tabletop tile shadow
     drawRoundRect(
-        color = Color.Black.copy(alpha = 0.36f),
+        color = ChocolateDark.copy(alpha = 0.22f),
         topLeft = topLeft + Offset(0f, cell * 0.055f),
         size = tileSize,
         cornerRadius = rad
     )
 
-    // 2. Vertical enamel surface gradient
+    // 2. Frosted cream / candy gradient
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(topColor, bottomColor),
@@ -218,21 +308,21 @@ internal fun DrawScope.drawIllustratedTrackTile(
         cornerRadius = rad
     )
 
-    // 3. Top inner bevel specular sheen
+    // 3. Soft cream top highlight
     drawRoundRect(
         color = highlightColor,
         topLeft = topLeft + Offset(cell * 0.06f, cell * 0.04f),
         size = Size(tileSide - cell * 0.12f, tileSide * 0.26f),
-        cornerRadius = CornerRadius(cell * 0.12f, cell * 0.12f)
+        cornerRadius = CornerRadius(cell * 0.14f, cell * 0.14f)
     )
 
-    // 4. Crisp tile rim
+    // 4. Crisp chocolate/accent rim
     drawRoundRect(
         color = borderColor,
         topLeft = topLeft,
         size = tileSize,
         cornerRadius = rad,
-        style = Stroke(width = if (isEmphasized) cell * 0.06f else cell * 0.04f)
+        style = Stroke(width = if (isEmphasized) cell * 0.065f else cell * 0.045f)
     )
 
     // 5. Tile artwork / emblem
@@ -242,22 +332,21 @@ internal fun DrawScope.drawIllustratedTrackTile(
             center = center,
             radius = cell * 0.24f,
             angleRad = dirAngle,
-            color = Color.White.copy(alpha = 0.92f),
+            color = Color.White.copy(alpha = 0.95f),
             strokeWidth = cell * 0.075f,
             path = paths.scratchPath
         )
     } else if (isSafe) {
-        // Raised safe shield medallion + star
         drawCircle(
-            color = GoldCoin.copy(alpha = 0.18f),
+            color = GoldCoin.copy(alpha = 0.22f),
             radius = cell * 0.30f,
             center = center
         )
         drawCircle(
-            color = GoldCoin.copy(alpha = 0.72f),
+            color = GoldCoin.copy(alpha = 0.85f),
             radius = cell * 0.30f,
             center = center,
-            style = Stroke(width = cell * 0.035f)
+            style = Stroke(width = cell * 0.038f)
         )
         drawStarPath(center, cell * 0.21f, GoldCoin, paths.scratchPath)
     }
@@ -268,11 +357,11 @@ internal fun DrawScope.drawIllustratedTrackTile(
         val dx = cos(dirAngle) * cell * 0.09f
         val dy = sin(dirAngle) * cell * 0.09f
         drawDirectionalChevron(center - Offset(dx, dy), cell * 0.18f, dirAngle, bColor, cell * 0.06f, paths.scratchPath)
-        drawDirectionalChevron(center + Offset(dx, dy), cell * 0.18f, dirAngle, Color.White, cell * 0.05f, paths.scratchPath)
+        drawDirectionalChevron(center + Offset(dx, dy), cell * 0.18f, dirAngle, ChocolateDark, cell * 0.04f, paths.scratchPath)
     }
 
     if (isPortal) {
-        drawPortalSwirl(center, cell * 0.28f, NeonPink, ElectricBlue, pulse)
+        drawPortalSwirl(center, cell * 0.28f, NeonPink, NeonPurple, pulse)
     }
 
     if (zoneOwner != null || isCrownZone) {
@@ -286,15 +375,15 @@ internal fun DrawScope.drawIllustratedTrackTile(
                 style = Stroke(width = cell * 0.045f)
             )
         } else {
-            drawDiamondPath(center, cell * 0.23f, zColor.copy(alpha = 0.85f), paths.scratchPath)
+            drawDiamondPath(center, cell * 0.23f, zColor.copy(alpha = 0.90f), paths.scratchPath)
         }
     }
 
     when (specialKind) {
         SpecialTileKind.GLITCH_VOID -> {
             val d = cell * 0.22f
-            drawLine(CrimsonAlert, Offset(center.x - d, center.y - d), Offset(center.x + d, center.y + d), strokeWidth = cell * 0.065f, cap = StrokeCap.Round)
-            drawLine(CrimsonAlert, Offset(center.x + d, center.y - d), Offset(center.x - d, center.y + d), strokeWidth = cell * 0.065f, cap = StrokeCap.Round)
+            drawLine(NeonPink, Offset(center.x - d, center.y - d), Offset(center.x + d, center.y + d), strokeWidth = cell * 0.065f, cap = StrokeCap.Round)
+            drawLine(NeonPink, Offset(center.x + d, center.y - d), Offset(center.x - d, center.y + d), strokeWidth = cell * 0.065f, cap = StrokeCap.Round)
         }
         SpecialTileKind.WORMHOLE_ALPHA,
         SpecialTileKind.WORMHOLE_BETA,
@@ -310,8 +399,8 @@ internal fun DrawScope.drawIllustratedTrackTile(
         SpecialTileKind.HAUNTED_GHOST -> {
             drawCircle(color = Color(0xFF9C4DFF).copy(alpha = 0.45f + 0.35f * pulse), radius = cell * 0.26f, center = center)
             drawCircle(color = Color.White, radius = cell * 0.12f, center = center - Offset(0f, cell * 0.03f))
-            drawCircle(color = ArcadeNavyDeep, radius = cell * 0.035f, center = center - Offset(cell * 0.045f, cell * 0.04f))
-            drawCircle(color = ArcadeNavyDeep, radius = cell * 0.035f, center = center + Offset(cell * 0.045f, -cell * 0.04f))
+            drawCircle(color = ChocolateDark, radius = cell * 0.035f, center = center - Offset(cell * 0.045f, cell * 0.04f))
+            drawCircle(color = ChocolateDark, radius = cell * 0.035f, center = center + Offset(cell * 0.045f, -cell * 0.04f))
         }
         SpecialTileKind.GLITCH_UNSTABLE -> {
             val w = cell * 0.22f
@@ -326,7 +415,7 @@ internal fun DrawScope.drawIllustratedTrackTile(
         SpecialTileKind.DREAM_NODE -> {
             val activeShift = dreamRule == DreamRuleType.DREAM_SHIFT
             drawDiamondPath(center, cell * 0.22f, borderColor.copy(alpha = if (activeShift) 0.95f else 0.6f), paths.scratchPath)
-            drawCircle(color = Color.White.copy(alpha = 0.8f), radius = cell * 0.07f, center = center)
+            drawCircle(color = Color.White.copy(alpha = 0.85f), radius = cell * 0.07f, center = center)
         }
         else -> Unit
     }
@@ -343,30 +432,30 @@ internal fun DrawScope.drawHomeLaneTile(
     val dark = seatDarkColor(seat)
     val tileSide = cell * 0.88f
     val topLeft = Offset(center.x - tileSide / 2f, center.y - tileSide / 2f)
-    val rad = CornerRadius(cell * 0.18f, cell * 0.18f)
+    val rad = CornerRadius(cell * 0.20f, cell * 0.20f)
 
     drawRoundRect(
-        color = Color.Black.copy(alpha = 0.35f),
+        color = ChocolateDark.copy(alpha = 0.22f),
         topLeft = topLeft + Offset(0f, cell * 0.05f),
         size = Size(tileSide, tileSide),
         cornerRadius = rad
     )
     drawRoundRect(
         brush = Brush.verticalGradient(
-            listOf(accent.copy(alpha = 0.50f), dark.copy(alpha = 0.82f))
+            listOf(accent.copy(alpha = 0.78f), dark.copy(alpha = 0.88f))
         ),
         topLeft = topLeft,
         size = Size(tileSide, tileSide),
         cornerRadius = rad
     )
     drawRoundRect(
-        color = Color.White.copy(alpha = 0.22f),
+        color = Color.White.copy(alpha = 0.32f),
         topLeft = topLeft + Offset(cell * 0.06f, cell * 0.04f),
         size = Size(tileSide - cell * 0.12f, tileSide * 0.25f),
         cornerRadius = CornerRadius(cell * 0.1f, cell * 0.1f)
     )
     drawRoundRect(
-        color = accent,
+        color = ChocolateDark.copy(alpha = 0.65f),
         topLeft = topLeft,
         size = Size(tileSide, tileSide),
         cornerRadius = rad,
@@ -376,19 +465,25 @@ internal fun DrawScope.drawHomeLaneTile(
         center = center,
         radius = cell * 0.18f,
         angleRad = angleRad,
-        color = Color.White.copy(alpha = 0.72f),
+        color = Color.White.copy(alpha = 0.88f),
         strokeWidth = cell * 0.055f,
         path = paths.scratchPath
     )
 }
 
 internal fun DrawScope.drawCenterHomeIllustration(
-    isSpeed: Boolean,
+    spec: BoardSpec,
     cell: Float,
     palette: BoardVisualPalette,
     pulse: Float,
     paths: BoardPathCache
 ) {
+    if (BoardCoordinates.isRadialNGon(spec)) {
+        drawRadialCenterPolygon(spec, cell, palette, pulse, paths)
+        return
+    }
+
+    val isSpeed = spec.isSpeedBoard
     val startCell = if (isSpeed) 4f else 6f
     val spanCells = if (isSpeed) 1f else 3f
     val left = startCell * cell
@@ -419,10 +514,10 @@ internal fun DrawScope.drawCenterHomeIllustration(
             brush = Brush.radialGradient(
                 colors = listOf(accent, dark),
                 center = center,
-                radius = side * 0.75f
+                radius = side * 0.78f
             )
         )
-        drawPath(paths.scratchPath, color = ArcadeNavy, style = Stroke(width = cell * 0.045f))
+        drawPath(paths.scratchPath, color = ChocolateDark, style = Stroke(width = cell * 0.045f))
     }
 
     drawRect(
@@ -432,16 +527,64 @@ internal fun DrawScope.drawCenterHomeIllustration(
         style = Stroke(width = cell * 0.06f)
     )
 
-    // Central Medallion + Mode Emblem Illustration
-    val medR = side * 0.30f
+    drawCenterModeMedallion(center, side * 0.30f, cell, palette, pulse, paths)
+}
+
+private fun DrawScope.drawRadialCenterPolygon(
+    spec: BoardSpec,
+    cell: Float,
+    palette: BoardVisualPalette,
+    pulse: Float,
+    paths: BoardPathCache
+) {
+    val n = spec.playerCount.coerceIn(3, 6)
+    val boardSide = size.minDimension
+    val center = Offset(boardSide * 0.5f, boardSide * 0.5f)
+    val outerR = if (spec.isSpeedBoard) boardSide * 0.145f else boardSide * 0.155f
+    val halfStep = PI / n.toDouble()
+    val seats = SeatColor.forPlayerCount(n)
+
+    for (k in 0 until n) {
+        val seat = seats[k]
+        val theta = BoardCoordinates.armAngleRad(k, n)
+        val v1Angle = theta - halfStep
+        val v2Angle = theta + halfStep
+        val p1 = Offset(center.x + (cos(v1Angle) * outerR).toFloat(), center.y + (sin(v1Angle) * outerR).toFloat())
+        val p2 = Offset(center.x + (cos(v2Angle) * outerR).toFloat(), center.y + (sin(v2Angle) * outerR).toFloat())
+
+        val accent = seatAccentColor(seat)
+        val dark = seatDarkColor(seat)
+        paths.scratchPath.reset()
+        paths.scratchPath.moveTo(p1.x, p1.y)
+        paths.scratchPath.lineTo(p2.x, p2.y)
+        paths.scratchPath.lineTo(center.x, center.y)
+        paths.scratchPath.close()
+        drawPath(
+            paths.scratchPath,
+            brush = Brush.radialGradient(listOf(accent, dark), center = center, radius = outerR)
+        )
+        drawPath(paths.scratchPath, color = ChocolateDark, style = Stroke(width = cell * 0.045f))
+    }
+
+    drawCenterModeMedallion(center, outerR * 0.48f, cell, palette, pulse, paths)
+}
+
+private fun DrawScope.drawCenterModeMedallion(
+    center: Offset,
+    medR: Float,
+    cell: Float,
+    palette: BoardVisualPalette,
+    pulse: Float,
+    paths: BoardPathCache
+) {
     drawCircle(
-        color = palette.centerGlow.copy(alpha = 0.25f + 0.18f * pulse),
+        color = palette.centerGlow.copy(alpha = 0.28f + 0.18f * pulse),
         radius = medR * 1.28f,
         center = center
     )
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(palette.tileSurfaceTop, ArcadeNavyDeep),
+            colors = listOf(WarmCream, palette.tileSurfaceBottom),
             center = center,
             radius = medR
         ),
@@ -449,10 +592,10 @@ internal fun DrawScope.drawCenterHomeIllustration(
         center = center
     )
     drawCircle(
-        color = palette.modeTrim,
+        color = ChocolateDark,
         radius = medR,
         center = center,
-        style = Stroke(width = cell * 0.06f)
+        style = Stroke(width = cell * 0.065f)
     )
 
     when (palette.emblemKind) {
@@ -464,7 +607,7 @@ internal fun DrawScope.drawCenterHomeIllustration(
         ModeEmblemKind.COSMIC_PLANET -> {
             drawCircle(color = ElectricBlue, radius = medR * 0.36f, center = center)
             drawOval(
-                color = GoldCoin.copy(alpha = 0.85f),
+                color = GoldCoin.copy(alpha = 0.90f),
                 topLeft = Offset(center.x - medR * 0.72f, center.y - medR * 0.22f),
                 size = Size(medR * 1.44f, medR * 0.44f),
                 style = Stroke(width = cell * 0.045f)
@@ -479,19 +622,19 @@ internal fun DrawScope.drawCenterHomeIllustration(
         }
         ModeEmblemKind.GLITCH_MATRIX -> {
             drawPolygonPath(center, medR * 0.62f, 6, paths.secondaryPath)
-            drawPath(paths.secondaryPath, color = Color(0xFF00F0FF), style = Stroke(width = cell * 0.05f))
+            drawPath(paths.secondaryPath, color = ElectricBlue, style = Stroke(width = cell * 0.05f))
             drawCircle(color = NeonPink, radius = medR * 0.24f, center = center)
         }
         ModeEmblemKind.HAUNTED_SPIRIT -> {
-            drawCircle(color = Color(0xFFB388FF), radius = medR * 0.52f, center = center)
-            drawCircle(color = ArcadeNavyDeep, radius = medR * 0.36f, center = center + Offset(medR * 0.22f, -medR * 0.12f))
+            drawCircle(color = NeonPurple, radius = medR * 0.52f, center = center)
+            drawCircle(color = WarmCream, radius = medR * 0.36f, center = center + Offset(medR * 0.22f, -medR * 0.12f))
         }
         ModeEmblemKind.DREAM_PRISM -> {
-            drawDiamondPath(center, medR * 0.62f, Color(0xFFE0B0FF), paths.secondaryPath)
-            drawStarPath(center, medR * 0.35f, Color.White, paths.secondaryPath)
+            drawDiamondPath(center, medR * 0.62f, NeonPurple, paths.secondaryPath)
+            drawStarPath(center, medR * 0.35f, WarmCream, paths.secondaryPath)
         }
         ModeEmblemKind.CHAOS_VORTEX, ModeEmblemKind.MADNESS_NOVA -> {
-            drawPortalSwirl(center, medR * 0.65f, NeonPink, ElectricBlue, pulse)
+            drawPortalSwirl(center, medR * 0.65f, NeonPink, ChocolateDark, pulse)
         }
         ModeEmblemKind.TEAM_ALLIANCE -> {
             drawPolygonPath(center, medR * 0.60f, 4, paths.secondaryPath)
@@ -499,14 +642,17 @@ internal fun DrawScope.drawCenterHomeIllustration(
             drawStarPath(center, medR * 0.36f, Color.White, paths.secondaryPath)
         }
         ModeEmblemKind.CLASSIC_COMPASS -> {
-            drawStarPath(center, medR * 0.62f, GoldCoin, paths.secondaryPath)
+            drawStarPath(center, medR * 0.62f, NeonPink, paths.secondaryPath)
         }
     }
 }
 
 internal fun DrawScope.drawCollectibleToken(
     center: Offset,
-    radius: Float,
+    shadowCenter: Offset,
+    radiusX: Float,
+    radiusY: Float,
+    shadowScale: Float,
     seat: SeatColor,
     skin: TokenSkin,
     mode: GameMode,
@@ -517,37 +663,38 @@ internal fun DrawScope.drawCollectibleToken(
 ) {
     val mainColor = seatAccentColor(seat)
     val darkColor = seatDarkColor(seat)
+    val radius = (radiusX + radiusY) * 0.5f
 
-    // 1. Ground shadow
-    drawCircle(
-        color = Color.Black.copy(alpha = 0.50f),
-        radius = radius * 1.06f,
-        center = center + Offset(0f, radius * 0.20f)
+    // 1. Ground shadow underneath moving or resting token
+    drawOval(
+        color = ChocolateDark.copy(alpha = 0.34f * shadowScale),
+        topLeft = Offset(shadowCenter.x - radiusX * 1.04f * shadowScale, shadowCenter.y + radiusY * 0.16f - radiusY * 0.42f * shadowScale),
+        size = Size(radiusX * 2.08f * shadowScale, radiusY * 0.90f * shadowScale)
     )
 
-    // 2. Sculpted pedestal base ring (gives physical tabletop pawn thickness)
-    drawCircle(
+    // 2. Chocolate-rimmed pedestal thickness
+    drawOval(
         color = darkColor,
-        radius = radius * 1.02f,
-        center = center + Offset(0f, radius * 0.08f)
+        topLeft = Offset(center.x - radiusX * 1.02f, center.y + radiusY * 0.10f - radiusY * 1.02f),
+        size = Size(radiusX * 2.04f, radiusY * 2.04f)
     )
 
     // 3. Primary silhouette honoring TokenSkin
     when (skin) {
         TokenSkin.NEON_DISC -> {
-            drawCircle(
+            drawOval(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.92f), mainColor, darkColor),
-                    center = center - Offset(radius * 0.28f, radius * 0.28f),
+                    colors = listOf(Color.White.copy(alpha = 0.94f), mainColor, darkColor),
+                    center = center - Offset(radiusX * 0.28f, radiusY * 0.28f),
                     radius = radius * 1.35f
                 ),
-                radius = radius,
-                center = center
+                topLeft = Offset(center.x - radiusX, center.y - radiusY),
+                size = Size(radiusX * 2f, radiusY * 2f)
             )
-            drawCircle(
-                color = Color.White.copy(alpha = if (isMovable) 0.96f else 0.72f),
-                radius = radius * 0.90f,
-                center = center,
+            drawOval(
+                color = if (isMovable) Color.White else ChocolateDark.copy(alpha = 0.72f),
+                topLeft = Offset(center.x - radiusX * 0.90f, center.y - radiusY * 0.90f),
+                size = Size(radiusX * 1.80f, radiusY * 1.80f),
                 style = Stroke(width = radius * 0.14f)
             )
         }
@@ -557,7 +704,7 @@ internal fun DrawScope.drawCollectibleToken(
                 paths.scratchPath,
                 brush = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), mainColor, darkColor))
             )
-            drawPath(paths.scratchPath, color = Color.White, style = Stroke(width = radius * 0.14f))
+            drawPath(paths.scratchPath, color = ChocolateDark, style = Stroke(width = radius * 0.14f))
         }
         TokenSkin.STAR_CORE -> {
             drawCircle(color = darkColor, radius = radius, center = center)
@@ -574,7 +721,7 @@ internal fun DrawScope.drawCollectibleToken(
         }
     }
 
-    // 4. Mode-specific collectible crest / inlay on piece top (preserves seat color readability)
+    // 4. Mode-specific collectible crest / inlay on piece top
     when (mode) {
         GameMode.ELEMENTAL_WAR -> {
             val badgeCol = when (elementType) {
@@ -584,7 +731,7 @@ internal fun DrawScope.drawCollectibleToken(
                 ElementType.LIGHTNING -> GoldCoin
                 null -> Color.White
             }
-            drawCircle(color = ArcadeNavyDeep.copy(alpha = 0.85f), radius = radius * 0.44f, center = center)
+            drawCircle(color = ChocolateDark.copy(alpha = 0.88f), radius = radius * 0.44f, center = center)
             drawDiamondPath(center, radius * 0.30f, badgeCol, paths.scratchPath)
         }
         GameMode.KING_OF_THE_BOARD -> {
@@ -592,14 +739,14 @@ internal fun DrawScope.drawCollectibleToken(
         }
         GameMode.GLITCH_WORLD -> {
             drawPolygonPath(center, radius * 0.46f, 6, paths.scratchPath)
-            drawPath(paths.scratchPath, color = Color(0xFF00F0FF), style = Stroke(width = radius * 0.12f))
+            drawPath(paths.scratchPath, color = Color.White, style = Stroke(width = radius * 0.12f))
         }
         GameMode.COSMIC_CHAOS -> {
             drawCircle(color = Color.White, radius = radius * 0.34f, center = center)
             drawCircle(color = ElectricBlue, radius = radius * 0.56f, center = center, style = Stroke(width = radius * 0.09f))
         }
         GameMode.HAUNTED_LUDO -> {
-            drawCircle(color = ArcadeNavyDeep, radius = radius * 0.42f, center = center)
+            drawCircle(color = ChocolateDark, radius = radius * 0.42f, center = center)
             drawCircle(color = Color(0xFFE0B0FF), radius = radius * 0.24f, center = center)
         }
         GameMode.LUDO_RUSH, GameMode.SPEED -> {
@@ -612,23 +759,23 @@ internal fun DrawScope.drawCollectibleToken(
             if (skin == TokenSkin.CROWN_GEM) {
                 drawDiamondPath(center, radius * 0.50f, Color.White, paths.scratchPath)
             } else if (skin != TokenSkin.STAR_CORE) {
-                drawCircle(color = Color.White.copy(alpha = 0.88f), radius = radius * 0.30f, center = center)
+                drawCircle(color = Color.White.copy(alpha = 0.90f), radius = radius * 0.30f, center = center)
             }
         }
     }
 
     // 5. Crisp top specular highlight dot
     drawCircle(
-        color = Color.White.copy(alpha = 0.45f),
+        color = Color.White.copy(alpha = 0.55f),
         radius = radius * 0.18f,
-        center = center - Offset(radius * 0.34f, radius * 0.34f)
+        center = center - Offset(radius * 0.32f, radius * 0.32f)
     )
 
-    // 6. Stack clarity indicator (small gold pip ring when stacked 2+)
+    // 6. Stack clarity indicator
     if (stackCount > 1) {
         val badgeCenter = center + Offset(radius * 0.72f, -radius * 0.72f)
-        drawCircle(color = ArcadeNavyDeep, radius = radius * 0.38f, center = badgeCenter)
-        drawCircle(color = GoldCoin, radius = radius * 0.38f, center = badgeCenter, style = Stroke(width = radius * 0.10f))
+        drawCircle(color = ChocolateDark, radius = radius * 0.38f, center = badgeCenter)
+        drawCircle(color = WarmCream, radius = radius * 0.38f, center = badgeCenter, style = Stroke(width = radius * 0.10f))
         val dotCount = stackCount.coerceAtMost(4)
         for (i in 0 until dotCount) {
             val angle = (2.0 * PI * i) / dotCount.toDouble()
@@ -649,7 +796,7 @@ internal fun DrawScope.drawPortalSwirl(
     pulse: Float
 ) {
     drawCircle(
-        color = outerColor.copy(alpha = 0.32f + 0.30f * pulse),
+        color = outerColor.copy(alpha = 0.28f + 0.28f * pulse),
         radius = radius * 1.05f,
         center = center
     )

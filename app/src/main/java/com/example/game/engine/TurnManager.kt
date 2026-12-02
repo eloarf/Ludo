@@ -22,8 +22,8 @@ object TurnManager {
         val effects = mutableListOf<EngineEffect>()
         val current = players[state.currentSeatIndex]
 
-        // Even if keepTurnForExtraRoll is true, an eliminated player cannot keep a turn
-        if (keepTurnForExtraRoll && !current.isEliminated) {
+        // Eliminated or match-finished players cannot keep an extra roll
+        if (keepTurnForExtraRoll && current.isMatchActive) {
             return TurnAdvanceResult(
                 nextSeatIndex = state.currentSeatIndex,
                 updatedPlayers = players,
@@ -45,7 +45,7 @@ object TurnManager {
         var attempts = 0
         while (attempts < players.size * 2) {
             val candidate = players[candidateIdx]
-            if (candidate.isEliminated) {
+            if (!candidate.isMatchActive) {
                 candidateIdx = (candidateIdx + 1) % players.size
                 attempts++
                 continue
@@ -53,9 +53,9 @@ object TurnManager {
             if (candidate.skipNextTurn) {
                 players[candidateIdx] = candidate.copy(skipNextTurn = false)
                 effects += EngineEffect.TurnSkipped(candidate.seat)
-                // Only keep skipping if at least one other non-eliminated player exists
-                val otherNonEliminated = players.count { !it.isEliminated } > 1
-                if (otherNonEliminated) {
+                // Only keep skipping if at least one other active unfinished player exists
+                val otherActive = players.count { it.isMatchActive } > 1
+                if (otherActive) {
                     candidateIdx = (candidateIdx + 1) % players.size
                     attempts++
                     continue

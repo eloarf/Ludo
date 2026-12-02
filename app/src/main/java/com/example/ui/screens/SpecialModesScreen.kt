@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.NightsStay
@@ -32,10 +33,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +52,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.game.model.GameMode
 import com.example.game.model.SpecialModeCompatibility
 import com.example.ui.components.ArcadeBackground
@@ -59,15 +59,16 @@ import com.example.ui.components.ArcadeCard
 import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.ArcadeSurface
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.TextOnChocolate
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -89,7 +90,7 @@ fun SpecialModesScreen(
             Column(modifier = Modifier.widthIn(max = 660.dp)) {
                 ScreenTopBar(
                     title = "Special Worlds",
-                    subtitle = "Eight worlds • One board • Zero boring matches",
+                    subtitle = "8 distinct modes • 2–6 players • Clear guides & examples",
                     onBack = onBack,
                     backIcon = Icons.AutoMirrored.Filled.ArrowBack
                 )
@@ -117,61 +118,28 @@ fun SpecialModesScreen(
     previewMode?.let { mode ->
         val visuals = specialModeVisuals(mode)
         val compat = SpecialModeCompatibility.inspect(mode)
-        Dialog(onDismissRequest = { previewMode = null }) {
-            ArcadeCard(borderColor = visuals.accent, containerColor = ArcadeSurface) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(visuals.icon, contentDescription = null, tint = visuals.accent, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(mode.displayName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                        Text(mode.tagline.uppercase(), style = MaterialTheme.typography.labelSmall, color = visuals.accent)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Rules & Mechanics", style = MaterialTheme.typography.titleSmall, color = GoldCoin)
-                Spacer(Modifier.height(4.dp))
-                mode.rulesBullets.forEach { bullet ->
-                    Text("• $bullet", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                    Spacer(Modifier.height(4.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = ArcadeNavyDeep,
-                    border = BorderStroke(1.dp, visuals.accent.copy(alpha = 0.4f))
-                ) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text("Chaos Lab Compatibility", style = MaterialTheme.typography.labelMedium, color = ElectricBlue)
-                        Text(compat.precedenceSummary, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        if (compat.lockedOptions.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text("Locked: ${compat.lockedOptions.joinToString()}", style = MaterialTheme.typography.labelSmall, color = GoldCoin)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { previewMode = null },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("CLOSE")
-                    }
-                    NeonGradientButton(
-                        text = "SETUP MATCH",
-                        colors = listOf(visuals.accent, visuals.secondary),
-                        onClick = {
-                            previewMode = null
-                            onSelectSpecialMode(mode)
-                        },
-                        modifier = Modifier.weight(1.4f)
-                    )
-                }
+        val compatNote = buildString {
+            append(compat.precedenceSummary)
+            if (compat.lockedOptions.isNotEmpty()) {
+                append(" • Locked: ${compat.lockedOptions.joinToString()}")
             }
         }
+        ModeGuideModal(
+            mode = mode,
+            accent = visuals.accent,
+            secondary = visuals.secondary,
+            icon = visuals.icon,
+            extraCompatibilityNote = compatNote,
+            onDismiss = { previewMode = null },
+            onConfigureAndPlay = {
+                previewMode = null
+                onSelectSpecialMode(mode)
+            }
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpecialModeCard(
     mode: GameMode,
@@ -181,7 +149,7 @@ private fun SpecialModeCard(
     val v = specialModeVisuals(mode)
 
     ArcadeCard(
-        borderColor = v.accent.copy(alpha = 0.7f),
+        borderColor = v.accent.copy(alpha = 0.75f),
         containerColor = v.cardTint,
         onClick = onEnterWorld,
         modifier = Modifier
@@ -199,34 +167,42 @@ private fun SpecialModeCard(
                     .background(Brush.linearGradient(listOf(v.accent, v.secondary))),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(v.icon, contentDescription = mode.displayName, tint = Color.White, modifier = Modifier.size(30.dp))
+                Icon(v.icon, contentDescription = mode.displayName, tint = TextOnChocolate, modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(mode.displayName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                }
-                Spacer(Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(mode.displayName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     ArcadePillBadge(text = mode.intensityBadge, color = v.accent)
-                    Text(mode.tagline.uppercase(), style = MaterialTheme.typography.labelSmall, color = v.accent)
+                    ArcadePillBadge(text = "2–6P", color = ChocolateDark)
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
         Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Goal: ${mode.guideSpec.objective}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = ChocolateDark
+        )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = onPreviewRules,
-                border = BorderStroke(1.dp, v.accent.copy(alpha = 0.65f)),
+                border = BorderStroke(1.2.dp, v.accent.copy(alpha = 0.75f)),
                 modifier = Modifier
                     .weight(0.95f)
                     .testTag("rules_preview_${mode.name.lowercase()}")
             ) {
-                Icon(Icons.Filled.Info, contentDescription = null, tint = v.accent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Info, contentDescription = null, tint = ChocolateDark, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("RULES", color = v.accent)
+                Text("RULES", color = ChocolateDark, fontWeight = FontWeight.SemiBold)
             }
             NeonGradientButton(
                 text = "PLAY WORLD",
@@ -249,13 +225,13 @@ private data class SpecialVisuals(
 )
 
 private fun specialModeVisuals(mode: GameMode): SpecialVisuals = when (mode) {
-    GameMode.GLITCH_WORLD -> SpecialVisuals(Color(0xFF00F0FF), NeonPink, Color(0xFF0D1126), Icons.Filled.BugReport)
-    GameMode.ELEMENTAL_WAR -> SpecialVisuals(ArcadeOrange, CrimsonAlert, Color(0xFF1A1215), Icons.Filled.LocalFireDepartment)
-    GameMode.COSMIC_CHAOS -> SpecialVisuals(ElectricBlue, NeonPurple, Color(0xFF0B1029), Icons.Filled.Public)
-    GameMode.KING_OF_THE_BOARD -> SpecialVisuals(GoldCoin, ArcadeOrange, Color(0xFF1B160C), Icons.Filled.WorkspacePremium)
-    GameMode.ABSOLUTE_MADNESS -> SpecialVisuals(NeonPink, Color(0xFFFF006E), Color(0xFF200A29), Icons.Filled.Whatshot)
-    GameMode.HAUNTED_LUDO -> SpecialVisuals(Color(0xFFB388FF), Color(0xFF26FFE6), Color(0xFF141026), Icons.Filled.NightsStay)
-    GameMode.LUDO_RUSH -> SpecialVisuals(LimeGreen, ElectricBlue, Color(0xFF0A1B24), Icons.Filled.Timer)
-    GameMode.DREAM_LOGIC -> SpecialVisuals(Color(0xFFE0B0FF), NeonPurple, Color(0xFF171230), Icons.Filled.AutoAwesome)
+    GameMode.GLITCH_WORLD -> SpecialVisuals(ElectricBlue, NeonPink, Color(0xFFE8F7FF), Icons.Filled.BugReport)
+    GameMode.ELEMENTAL_WAR -> SpecialVisuals(ArcadeOrange, CrimsonAlert, Color(0xFFFFEDE4), Icons.Filled.LocalFireDepartment)
+    GameMode.COSMIC_CHAOS -> SpecialVisuals(ElectricBlue, NeonPurple, Color(0xFFF0EBFF), Icons.Filled.Public)
+    GameMode.KING_OF_THE_BOARD -> SpecialVisuals(GoldCoin, ArcadeOrange, Color(0xFFFFF5DC), Icons.Filled.WorkspacePremium)
+    GameMode.ABSOLUTE_MADNESS -> SpecialVisuals(NeonPink, CrimsonAlert, Color(0xFFFFE5F1), Icons.Filled.Whatshot)
+    GameMode.HAUNTED_LUDO -> SpecialVisuals(NeonPurple, Color(0xFF1BB89A), Color(0xFFF3ECFF), Icons.Filled.NightsStay)
+    GameMode.LUDO_RUSH -> SpecialVisuals(LimeGreen, ElectricBlue, Color(0xFFE7FAEE), Icons.Filled.Timer)
+    GameMode.DREAM_LOGIC -> SpecialVisuals(NeonPurple, NeonPink, Color(0xFFF8E8FF), Icons.Filled.AutoAwesome)
     else -> SpecialVisuals(ElectricBlue, NeonPurple, ArcadeSurface, Icons.Filled.Bolt)
 }

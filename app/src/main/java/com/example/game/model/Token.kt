@@ -37,7 +37,7 @@ data class TokenState(
 
     fun globalTrackIndex(spec: BoardSpec): Int? {
         if (!isOnMainTrack(spec)) return null
-        val start = if (spec.isSpeedBoard) owner.speedStartIndex else owner.standardStartIndex
+        val start = spec.startIndexFor(owner)
         return (start + progress) % spec.trackLength
     }
 }

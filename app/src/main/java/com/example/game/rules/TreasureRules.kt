@@ -8,7 +8,7 @@ class TreasureRules : ClassicRules() {
     override fun supportsUndo(config: RulesConfig): Boolean = false
 
     override fun checkVictory(state: GameState): WinResult? {
-        val coinWinner = state.players.firstOrNull { it.coins >= state.rulesConfig.treasureTargetCoins }
+        val coinWinner = state.activePlayers().firstOrNull { it.coins >= state.rulesConfig.treasureTargetCoins }
         if (coinWinner != null) {
             return WinResult(
                 seat = coinWinner.seat,

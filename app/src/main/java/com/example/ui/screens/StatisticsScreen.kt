@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,8 +43,10 @@ import com.example.ui.components.ArcadeBackground
 import com.example.ui.components.ArcadeCard
 import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.ScreenTopBar
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
@@ -99,9 +100,8 @@ fun StatisticsScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Win/Loss Donut Chart + Primary Record
                     item {
-                        ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.5f)) {
+                        ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.55f)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -129,14 +129,13 @@ fun StatisticsScreen(
                                     Text(
                                         text = "Favorite Mode: $mostPlayedMode",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = ElectricBlue
+                                        color = ChocolateDark
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Detailed Metric Grid
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -159,9 +158,8 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // AI Difficulty Performance
                     item {
-                        ArcadeCard(borderColor = NeonPink.copy(alpha = 0.45f)) {
+                        ArcadeCard(borderColor = NeonPink.copy(alpha = 0.5f)) {
                             Text(
                                 text = "AI Difficulty Performance",
                                 style = MaterialTheme.typography.titleLarge,
@@ -176,7 +174,6 @@ fun StatisticsScreen(
                         }
                     }
 
-                    // Mode Breakdown with Visual Bars
                     item {
                         Text(
                             text = "Mode Breakdown",
@@ -218,7 +215,7 @@ fun StatisticsScreen(
                                     .height(6.dp)
                                     .clip(CircleShape),
                                 color = ElectricBlue,
-                                trackColor = ArcadeNavyDeep
+                                trackColor = ArcadeSurfaceElevated
                             )
                         }
                     }
@@ -249,7 +246,7 @@ fun StatisticsScreen(
                     } else {
                         items(matchHistory) { item ->
                             val badgeColor = if (item.humanWon) LimeGreen else NeonPink
-                            ArcadeCard(borderColor = badgeColor.copy(alpha = 0.45f)) {
+                            ArcadeCard(borderColor = badgeColor.copy(alpha = 0.5f)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -296,7 +293,7 @@ private fun WinRateDonutChart(
             val total = (wins + losses).coerceAtLeast(1)
             if (wins + losses == 0) {
                 drawArc(
-                    color = ArcadeNavyDeep,
+                    color = ChocolateMilk.copy(alpha = 0.22f),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -305,7 +302,7 @@ private fun WinRateDonutChart(
             } else {
                 val winSweep = (wins.toFloat() / total.toFloat()) * 360f
                 drawArc(
-                    color = CrimsonAlert.copy(alpha = 0.55f),
+                    color = CrimsonAlert.copy(alpha = 0.45f),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -353,7 +350,7 @@ private fun AiPerformanceBar(
             Text(
                 text = if (played > 0) "$wins/$played wins ($pct%)" else "Not played",
                 style = MaterialTheme.typography.labelMedium,
-                color = accent
+                color = ChocolateDark
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -364,7 +361,7 @@ private fun AiPerformanceBar(
                 .height(7.dp)
                 .clip(CircleShape),
             color = accent,
-            trackColor = ArcadeNavyDeep
+            trackColor = ArcadeSurfaceElevated
         )
     }
 }
@@ -376,8 +373,8 @@ private fun StatTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    ArcadeCard(modifier = modifier, borderColor = accent.copy(alpha = 0.5f)) {
-        Text(text = value, style = MaterialTheme.typography.headlineMedium, color = accent)
+    ArcadeCard(modifier = modifier, borderColor = accent.copy(alpha = 0.55f)) {
+        Text(text = value, style = MaterialTheme.typography.headlineMedium, color = ChocolateDark)
         Spacer(Modifier.height(2.dp))
         Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
     }

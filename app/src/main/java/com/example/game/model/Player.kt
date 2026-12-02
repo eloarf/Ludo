@@ -11,13 +11,17 @@ enum class SeatColor(
     PINK(seatNumber = 0, defaultName = "Pink", standardStartIndex = 0, speedStartIndex = 0),
     BLUE(seatNumber = 1, defaultName = "Blue", standardStartIndex = 13, speedStartIndex = 7),
     GREEN(seatNumber = 2, defaultName = "Green", standardStartIndex = 26, speedStartIndex = 14),
-    ORANGE(seatNumber = 3, defaultName = "Orange", standardStartIndex = 39, speedStartIndex = 21);
+    ORANGE(seatNumber = 3, defaultName = "Orange", standardStartIndex = 39, speedStartIndex = 21),
+    PURPLE(seatNumber = 4, defaultName = "Grape", standardStartIndex = 40, speedStartIndex = 28),
+    YELLOW(seatNumber = 5, defaultName = "Lemon", standardStartIndex = 50, speedStartIndex = 35);
 
     companion object {
         fun forPlayerCount(count: Int): List<SeatColor> = when (count) {
             2 -> listOf(PINK, GREEN) // Opposite corners for balanced 1v1
-            3 -> listOf(PINK, BLUE, GREEN)
-            else -> listOf(PINK, BLUE, GREEN, ORANGE)
+            3 -> listOf(PINK, BLUE, GREEN) // Even 120° triangular arrangement
+            4 -> listOf(PINK, BLUE, GREEN, ORANGE) // Traditional 4-player cross
+            5 -> listOf(PINK, BLUE, GREEN, ORANGE, PURPLE) // Pentagonal 72° arrangement
+            else -> listOf(PINK, BLUE, GREEN, ORANGE, PURPLE, YELLOW) // Hexagonal 60° arrangement
         }
     }
 }
@@ -56,12 +60,16 @@ data class PlayerState(
     val reverseNextTurn: Boolean = false,
     val doubleDiceNextTurn: Boolean = false,
     val consecutiveSixes: Int = 0,
+    val failedStartRolls: Int = 0,
     val livesRemaining: Int = 3,
     val isEliminated: Boolean = false,
+    val isFinishedMatch: Boolean = false,
+    val finishRank: Int? = null,
     val heldAbility: ChaosAbilityType? = null,
     val abilityCooldownTurns: Int = 0,
     val bonusDashSteps: Int = 0,
     val slowCurseTurns: Int = 0
 ) {
     val isAI: Boolean get() = type == PlayerType.AI
+    val isMatchActive: Boolean get() = !isEliminated && !isFinishedMatch
 }

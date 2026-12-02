@@ -20,6 +20,10 @@ class SpeedRules : ModeRules {
         return config.safeSquaresEnabled && trackIndex in boardSpec.safeTrackIndices
     }
 
+    override fun isSafeSquare(trackIndex: Int, state: GameState): Boolean {
+        return state.rulesConfig.safeSquaresEnabled && trackIndex in state.boardSpec.safeTrackIndices
+    }
+
     override fun isTeammate(a: PlayerState, b: PlayerState): Boolean = a.seat == b.seat
 
     override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, config: RulesConfig): Boolean {
@@ -28,11 +32,19 @@ class SpeedRules : ModeRules {
         return true
     }
 
+    override fun canCapture(attacker: PlayerState, defender: PlayerState, trackIndex: Int, state: GameState): Boolean {
+        if (defender.isEliminated || attacker.isEliminated || defender.isFinishedMatch) return false
+        if (isTeammate(attacker, defender)) return false
+        if (isSafeSquare(trackIndex, state)) return false
+        return true
+    }
+
     override fun supportsUndo(config: RulesConfig): Boolean = false
 
     override fun checkVictory(state: GameState): WinResult? {
-        val winner = state.players.firstOrNull { player ->
-            state.tokensFor(player.seat).count { it.isFinished(boardSpec) } >= boardSpec.tokensPerPlayer
+        val spec = state.boardSpec
+        val winner = state.activePlayers().firstOrNull { player ->
+            state.tokensFor(player.seat).count { it.isFinished(spec) } >= spec.tokensPerPlayer
         } ?: return null
         return WinResult(
             seat = winner.seat,

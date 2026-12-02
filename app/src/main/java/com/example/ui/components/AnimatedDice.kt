@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,10 +23,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -55,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -62,14 +67,23 @@ import com.example.data.preferences.AnimationIntensity
 import com.example.game.model.DiceRollResult
 import com.example.game.model.DiceStyle
 import com.example.game.model.GameMode
-import com.example.ui.theme.ArcadeNavyDeep
+import com.example.game.model.PlayerState
+import com.example.game.rendering.seatAccentColor
+import com.example.game.rendering.seatDarkColor
 import com.example.ui.theme.ArcadeOrange
+import com.example.ui.theme.ArcadeSurface
+import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarmCream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -93,10 +107,11 @@ fun AnimatedDiceControl(
     hapticsEnabled: Boolean = true,
     animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
     lastRollResult: DiceRollResult? = null,
-    gameMode: GameMode = GameMode.CLASSIC
+    gameMode: GameMode = GameMode.CLASSIC,
+    buttonTestTag: String? = "dice_roll_button",
+    showOutcomeBadge: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
-    // Visual animation randomness is strictly independent from engine gameplay randomness!
     val animRandom = remember { Random.Default }
 
     var rollingFace1 by remember { mutableIntStateOf(die1) }
@@ -108,15 +123,13 @@ fun AnimatedDiceControl(
     val diceRotation = remember { Animatable(0f) }
     val impactGlowAlpha = remember { Animatable(0f) }
 
-    // Tumble sequence with progressive deceleration ending cleanly on authoritative result
     LaunchedEffect(isRolling, rollNonce) {
         if (isRolling) {
             val totalMs = when (animationIntensity) {
-                AnimationIntensity.FULL -> 840L
-                AnimationIntensity.REDUCED -> 420L
-                AnimationIntensity.MINIMAL -> 70L
+                AnimationIntensity.FULL -> 720L
+                AnimationIntensity.REDUCED -> 360L
+                AnimationIntensity.MINIMAL -> 60L
             }
-            // Launch lift + spin
             launch {
                 diceScale.snapTo(0.86f)
                 diceScale.animateTo(1.22f, tween((totalMs * 0.25f).toInt().coerceAtLeast(25), easing = FastOutSlowInEasing))
@@ -124,7 +137,7 @@ fun AnimatedDiceControl(
             }
             launch {
                 jumpOffsetY.snapTo(0f)
-                jumpOffsetY.animateTo(-18f, tween((totalMs * 0.30f).toInt().coerceAtLeast(25), easing = FastOutSlowInEasing))
+                jumpOffsetY.animateTo(-16f, tween((totalMs * 0.30f).toInt().coerceAtLeast(25), easing = FastOutSlowInEasing))
                 jumpOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
             }
             launch {
@@ -137,18 +150,17 @@ fun AnimatedDiceControl(
                 diceRotation.snapTo(0f)
             }
 
-            // Rapid face-change schedule slowing down smoothly
             val intervals = if (totalMs > 120L) {
-                listOf(45L, 55L, 65L, 80L, 95L, 120L, 150L, 180L)
+                listOf(40L, 50L, 65L, 80L, 100L, 125L, 155L)
             } else {
-                listOf(40L)
+                listOf(35L)
             }
             for (stepDelay in intervals) {
                 val next1 = ((rollingFace1 + animRandom.nextInt(1, 5)) % 6) + 1
                 val next2 = ((rollingFace2 + animRandom.nextInt(1, 5)) % 6) + 1
                 rollingFace1 = next1
                 rollingFace2 = next2
-                delay((stepDelay * animationIntensity.speedMultiplier).toLong().coerceAtLeast(20L))
+                delay((stepDelay * animationIntensity.speedMultiplier).toLong().coerceAtLeast(18L))
             }
         } else {
             jumpOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
@@ -157,19 +169,18 @@ fun AnimatedDiceControl(
         }
     }
 
-    // Impact bounce & celebration ring on authoritative landing
     LaunchedEffect(landNonce) {
         if (landNonce > 0) {
             if (hapticsEnabled) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             launch {
-                diceScale.snapTo(1.24f)
+                diceScale.snapTo(1.22f)
                 diceScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
             }
             launch {
                 impactGlowAlpha.snapTo(0.9f)
-                impactGlowAlpha.animateTo(0f, tween(520))
+                impactGlowAlpha.animateTo(0f, tween(480))
             }
         }
     }
@@ -189,13 +200,14 @@ fun AnimatedDiceControl(
     val showDie2 = if (isRolling) rollingTarget?.die2 != null else die2 != null
     val display2 = if (showDie2) (if (isRolling) rollingFace2 else die2) else null
 
-    val outcomeBadge = remember(lastRollResult, consecutiveSixes, isRolling) {
-        when {
+    val outcomeBadge = remember(lastRollResult, consecutiveSixes, isRolling, showOutcomeBadge) {
+        if (!showOutcomeBadge) null
+        else when {
             isRolling -> null
             consecutiveSixes >= 3 -> "3x6 FORFEIT!" to CrimsonAlert
-            consecutiveSixes == 2 -> "HOT STREAK x2!" to GoldCoin
-            lastRollResult?.isDoubleDice == true -> "2X DICE = ${lastRollResult.total}" to ElectricBlue
-            lastRollResult?.hasSix == true -> "6! EXTRA ROLL" to LimeGreen
+            consecutiveSixes == 2 -> "HOT x2!" to GoldCoin
+            lastRollResult?.isDoubleDice == true -> "2X = ${lastRollResult.total}" to ElectricBlue
+            lastRollResult?.hasSix == true -> "6! BONUS" to LimeGreen
             else -> null
         }
     }
@@ -210,27 +222,29 @@ fun AnimatedDiceControl(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = badgeColor.copy(alpha = 0.22f),
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    modifier = Modifier.padding(bottom = 2.dp)
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = badgeColor,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
             }
         }
 
-        val pressScale = if (isPressed) 0.91f else 1f
+        val pressScale = if (isPressed) 0.90f else 1f
         val combinedScale = (if (canRoll && !isRolling) readyPulse else diceScale.value) * pressScale
+        val tagMod = if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier
 
         Box(
             contentAlignment = Alignment.Center,
             modifier = modifier
+                .then(tagMod)
                 .offset { IntOffset(0, jumpOffsetY.value.roundToInt()) }
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .pointerInput(canRoll, isRolling) {
                     detectTapGestures(
                         onPress = {
@@ -249,14 +263,13 @@ fun AnimatedDiceControl(
                     onRollClick()
                 }
                 .scale(combinedScale)
-                .testTag("dice_roll_button")
                 .semantics {
                     contentDescription = if (canRoll) "Roll dice" else "Dice showing $die1"
                 }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 SingleDieCanvas(
                     value = display1,
@@ -290,6 +303,116 @@ fun AnimatedDiceControl(
 }
 
 @Composable
+fun PlayerCornerDicePod(
+    player: PlayerState,
+    isActiveSeat: Boolean,
+    canInteract: Boolean,
+    die1: Int,
+    die2: Int?,
+    isRollingThisSeat: Boolean,
+    diceStyle: DiceStyle,
+    rollingTarget: DiceRollResult?,
+    rollNonce: Int,
+    landNonce: Int,
+    hapticsEnabled: Boolean,
+    animationIntensity: AnimationIntensity,
+    lastRollForSeat: DiceRollResult?,
+    gameMode: GameMode,
+    totalTokensPerPlayer: Int,
+    isTreasuryOrKing: String? = null,
+    onRollClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val seatColor = seatAccentColor(player.seat)
+    val darkColor = seatDarkColor(player.seat)
+    val container = when {
+        player.isFinishedMatch -> Color(0xFFFFF4CC)
+        player.isEliminated -> ArcadeSurfaceElevated.copy(alpha = 0.55f)
+        isActiveSeat -> ArcadeSurface
+        else -> ArcadeSurfaceElevated.copy(alpha = 0.85f)
+    }
+    val border = when {
+        player.isFinishedMatch -> GoldCoin
+        isActiveSeat -> seatColor
+        else -> ChocolateMilk.copy(alpha = 0.45f)
+    }
+
+    Surface(
+        modifier = modifier
+            .alpha(if (player.isEliminated) 0.52f else if (isActiveSeat || player.isFinishedMatch) 1f else 0.78f),
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        border = BorderStroke(if (isActiveSeat) 2.dp else 1.2.dp, border),
+        shadowElevation = if (isActiveSeat) 6.dp else 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            AnimatedDiceControl(
+                die1 = die1,
+                die2 = die2,
+                isRolling = isRollingThisSeat,
+                canRoll = canInteract,
+                accentColor = seatColor,
+                diceStyle = diceStyle,
+                onRollClick = onRollClick,
+                dieSize = 42.dp,
+                rollingTarget = rollingTarget,
+                rollNonce = if (isActiveSeat) rollNonce else 0,
+                landNonce = if (isActiveSeat) landNonce else 0,
+                consecutiveSixes = if (isActiveSeat) player.consecutiveSixes else 0,
+                hapticsEnabled = hapticsEnabled,
+                animationIntensity = animationIntensity,
+                lastRollResult = lastRollForSeat,
+                gameMode = gameMode,
+                buttonTestTag = if (isActiveSeat) "dice_roll_button" else "dice_roll_button_${player.seat.name.lowercase()}",
+                showOutcomeBadge = isActiveSeat
+            )
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        modifier = Modifier.size(8.dp),
+                        shape = CircleShape,
+                        color = seatColor
+                    ) {}
+                    Text(
+                        text = player.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val subText = when {
+                    player.finishRank != null -> "#${player.finishRank} FINISHED!"
+                    player.isEliminated -> "OUT"
+                    isTreasuryOrKing != null -> isTreasuryOrKing
+                    isActiveSeat && canInteract -> "TAP DICE!"
+                    isActiveSeat && player.isAI -> "AI TURN"
+                    isActiveSeat -> "MOVE TOKEN"
+                    else -> "${player.tokensFinished}/$totalTokensPerPlayer Home"
+                }
+                Text(
+                    text = subText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isActiveSeat || player.finishRank != null) FontWeight.Bold else FontWeight.Normal,
+                    color = when {
+                        player.finishRank != null -> GoldCoin
+                        isActiveSeat -> darkColor
+                        else -> TextSecondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SingleDieCanvas(
     value: Int,
     accentColor: Color,
@@ -301,33 +424,32 @@ fun SingleDieCanvas(
     gameMode: GameMode = GameMode.CLASSIC
 ) {
     val (bgStart, bgEnd, pipColor, borderCol) = when (style) {
-        DiceStyle.ARCADE_GLOW -> listOf(Color(0xFF212D63), ArcadeNavyDeep, Color.White, accentColor)
-        DiceStyle.PRISM_GLASS -> listOf(Color(0xFF1A5878), Color(0xFF0A1F33), ElectricBlue, ElectricBlue)
-        DiceStyle.GOLD_VIP -> listOf(Color(0xFF785511), Color(0xFF2B1C04), GoldCoin, GoldCoin)
-        DiceStyle.PLASMA_CUBE -> listOf(NeonPurple, Color(0xFF1B0938), NeonPink, ArcadeOrange)
+        DiceStyle.ARCADE_GLOW -> listOf(WarmCream, Color(0xFFF6DFCF), ChocolateDark, accentColor)
+        DiceStyle.PRISM_GLASS -> listOf(Color(0xFFE5F8FF), Color(0xFFBDE8FA), ChocolateDark, ElectricBlue)
+        DiceStyle.GOLD_VIP -> listOf(Color(0xFFFFF2C2), Color(0xFFF7D469), ChocolateDark, GoldCoin)
+        DiceStyle.PLASMA_CUBE -> listOf(Color(0xFFFFE0F0), Color(0xFFE7C7FF), ChocolateDark, NeonPink)
     }
 
     val modeRimTint = when (gameMode) {
-        GameMode.GLITCH_WORLD -> Color(0xFF00F0FF)
+        GameMode.GLITCH_WORLD -> ElectricBlue
         GameMode.ELEMENTAL_WAR -> ArcadeOrange
-        GameMode.COSMIC_CHAOS -> ElectricBlue
+        GameMode.COSMIC_CHAOS -> NeonPurple
         GameMode.KING_OF_THE_BOARD -> GoldCoin
         GameMode.ABSOLUTE_MADNESS -> NeonPink
-        GameMode.HAUNTED_LUDO -> Color(0xFFB388FF)
+        GameMode.HAUNTED_LUDO -> Color(0xFF9C5EFF)
         GameMode.LUDO_RUSH -> LimeGreen
-        GameMode.DREAM_LOGIC -> Color(0xFFE0B0FF)
+        GameMode.DREAM_LOGIC -> NeonPurple
         else -> borderCol
     }
 
     Canvas(modifier = modifier) {
         val s = size.minDimension
-        val corner = s * 0.22f
+        val corner = s * 0.24f
         val pad = s * 0.06f
         val faceSize = Size(s - pad * 2, s - pad * 2)
 
-        // Dynamic drop shadow when lifted during roll
         drawRoundRect(
-            color = Color.Black.copy(alpha = if (isLifted) 0.48f else 0.32f),
+            color = ChocolateDark.copy(alpha = if (isLifted) 0.36f else 0.24f),
             topLeft = Offset(pad, pad + if (isLifted) s * 0.11f else s * 0.05f),
             size = faceSize,
             cornerRadius = CornerRadius(corner, corner)
@@ -335,7 +457,7 @@ fun SingleDieCanvas(
 
         if (impactGlow > 0.02f) {
             drawRoundRect(
-                color = modeRimTint.copy(alpha = impactGlow * 0.6f),
+                color = modeRimTint.copy(alpha = impactGlow * 0.65f),
                 topLeft = Offset(0f, 0f),
                 size = Size(s, s),
                 cornerRadius = CornerRadius(corner * 1.2f, corner * 1.2f),
@@ -350,20 +472,19 @@ fun SingleDieCanvas(
             cornerRadius = CornerRadius(corner, corner)
         )
 
-        // Subtle inner top bevel sheen for physical tabletop feel
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.55f),
             topLeft = Offset(pad + s * 0.05f, pad + s * 0.04f),
-            size = Size(faceSize.width - s * 0.10f, faceSize.height * 0.42f),
+            size = Size(faceSize.width - s * 0.10f, faceSize.height * 0.40f),
             cornerRadius = CornerRadius(corner * 0.7f, corner * 0.7f)
         )
 
         drawRoundRect(
-            color = if (canRoll) Color.White else modeRimTint,
+            color = if (canRoll) accentColor else modeRimTint,
             topLeft = Offset(pad, pad),
             size = faceSize,
             cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(width = if (canRoll) s * 0.068f else s * 0.05f)
+            style = Stroke(width = if (canRoll) s * 0.08f else s * 0.055f)
         )
 
         val pips = when (value.coerceIn(1, 6)) {
@@ -378,15 +499,16 @@ fun SingleDieCanvas(
                 0.3f to 0.74f, 0.7f to 0.74f
             )
         }
-        val pipRadius = s * 0.09f
+        val pipRadius = s * 0.092f
+        val effectivePipColor = if (value == 6 && !isLifted) NeonPink else pipColor
         for ((px, py) in pips) {
             drawCircle(
-                color = Color.Black.copy(alpha = 0.28f),
+                color = Color.White.copy(alpha = 0.65f),
                 radius = pipRadius * 1.05f,
                 center = Offset(px * s, py * s + s * 0.015f)
             )
             drawCircle(
-                color = pipColor,
+                color = effectivePipColor,
                 radius = pipRadius,
                 center = Offset(px * s, py * s)
             )

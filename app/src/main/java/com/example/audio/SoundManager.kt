@@ -37,18 +37,25 @@ enum class MusicSourceKind {
     FALLBACK_DEFAULT
 }
 
+data class MusicTrackEntry(
+    val uri: String,
+    val displayName: String
+)
+
 data class MusicPlaybackStatus(
     val isPlaying: Boolean = false,
     val isPreviewActive: Boolean = false,
     val isPreparing: Boolean = false,
     val activeSourceKind: MusicSourceKind = MusicSourceKind.BUNDLED_DEFAULT,
     val activeUri: String? = null,
-    val fallbackNotice: String? = null
+    val fallbackNotice: String? = null,
+    val activeTrackIndex: Int = 0,
+    val trackCount: Int = 0
 )
 
 /**
  * Abstraction over Android MediaPlayer so SoundManager playback lifecycle, single-player
- * enforcement, async preparation, and error fallback can be tested deterministically on JVM/Robolectric.
+ * enforcement, async preparation, playlist auto-advance, and error fallback can be tested deterministically.
  */
 interface MusicPlayerHandle {
     val isPlaying: Boolean
@@ -58,6 +65,7 @@ interface MusicPlayerHandle {
     fun setVolume(leftVolume: Float, rightVolume: Float)
     fun setOnPreparedListener(listener: () -> Unit)
     fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean)
+    fun setOnCompletionListener(listener: () -> Unit) {}
     fun prepareAsync()
     fun start()
     fun pause()
@@ -98,6 +106,10 @@ private class AndroidMusicPlayerHandle(
 
     override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
         player.setOnErrorListener { _, what, extra -> listener(what, extra) }
+    }
+
+    override fun setOnCompletionListener(listener: () -> Unit) {
+        player.setOnCompletionListener { listener() }
     }
 
     override fun prepareAsync() {
@@ -146,6 +158,10 @@ class SoundManager(
     private var resumeAfterFocusLoss: Boolean = false
     private var isDucked: Boolean = false
     private var audioFocusGranted: Boolean = false
+
+    private var playlistTracks: List<MusicTrackEntry> = emptyList()
+    private var activePlaylistIndex: Int = 0
+    private var onActiveTrackChangedListener: ((Int) -> Unit)? = null
 
     private val audioManager: AudioManager? =
         runCatching { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
@@ -270,6 +286,69 @@ class SoundManager(
         }
     }
 
+    fun setOnActiveTrackChangedListener(listener: ((Int) -> Unit)?) {
+        onActiveTrackChangedListener = listener
+    }
+
+    fun setPlaylist(tracks: List<MusicTrackEntry>, selectedIndex: Int) {
+        val limited = tracks.filter { it.uri.isNotBlank() }.take(5)
+        val clampedIndex = if (limited.isEmpty()) 0 else selectedIndex.coerceIn(0, limited.lastIndex)
+        val prevSize = playlistTracks.size
+        val playlistChanged = playlistTracks != limited
+        playlistTracks = limited
+        activePlaylistIndex = clampedIndex
+
+        val targetUri = limited.getOrNull(clampedIndex)?.uri
+        val multiModeChanged = (prevSize <= 1 && limited.size > 1) || (prevSize > 1 && limited.size <= 1)
+
+        if (customMusicUri != targetUri) {
+            customMusicUri = targetUri
+        } else if (multiModeChanged || playlistChanged) {
+            if (shouldPlayMusic() && !isAudioPausedByLifecycle && musicPlayer != null) {
+                musicPlayer?.setLooping(limited.size <= 1)
+            }
+            updateStatus(
+                isPlaying = _playbackStatus.value.isPlaying,
+                isPreparing = _playbackStatus.value.isPreparing,
+                sourceKind = _playbackStatus.value.activeSourceKind,
+                uri = _playbackStatus.value.activeUri,
+                fallbackNotice = _playbackStatus.value.fallbackNotice
+            )
+        }
+    }
+
+    fun nextTrack(triggerPreviewIfStopped: Boolean = false) {
+        stepTrack(delta = 1, triggerPreviewIfStopped = triggerPreviewIfStopped)
+    }
+
+    fun previousTrack(triggerPreviewIfStopped: Boolean = false) {
+        stepTrack(delta = -1, triggerPreviewIfStopped = triggerPreviewIfStopped)
+    }
+
+    fun playTrackAt(index: Int, triggerPreviewIfStopped: Boolean = false) {
+        if (playlistTracks.isEmpty()) return
+        val clamped = index.coerceIn(0, playlistTracks.lastIndex)
+        activePlaylistIndex = clamped
+        onActiveTrackChangedListener?.invoke(clamped)
+        if (triggerPreviewIfStopped && !musicEnabled) {
+            isAudioPausedByLifecycle = false
+            isPreviewMode = true
+        }
+        val uri = playlistTracks[clamped].uri
+        if (customMusicUri != uri) {
+            customMusicUri = uri
+        } else if (shouldPlayMusic() && !isAudioPausedByLifecycle) {
+            startOrPrepareMusic(forceNewIfEnded = true)
+        }
+    }
+
+    private fun stepTrack(delta: Int, triggerPreviewIfStopped: Boolean) {
+        if (playlistTracks.isEmpty()) return
+        val size = playlistTracks.size
+        val nextIdx = ((activePlaylistIndex + delta) % size + size) % size
+        playTrackAt(nextIdx, triggerPreviewIfStopped = triggerPreviewIfStopped)
+    }
+
     fun play(effect: SoundEffect, rate: Float = 1.0f, volume: Float = 0.85f) {
         if (!soundEnabled) return
         val scaledVol = (volume * sfxVolume).coerceIn(0f, 1f)
@@ -299,10 +378,6 @@ class SoundManager(
         play(SoundEffect.SPECIAL_ABILITY, volume = 0.92f)
     }
 
-    /**
-     * Starts previewing the selected track (custom MP3 if selected, otherwise default loop)
-     * from Settings without requiring the global music toggle to be permanently enabled first.
-     */
     fun previewMusic() {
         isAudioPausedByLifecycle = false
         isPreviewMode = true
@@ -358,6 +433,8 @@ class SoundManager(
     }
 
     private fun shouldPlayMusic(): Boolean = musicEnabled || isPreviewMode
+
+    private fun shouldLoopSingleTrack(): Boolean = playlistTracks.size <= 1
 
     private fun effectiveMusicVolume(): Float {
         val base = musicVolume.coerceIn(0f, 1f)
@@ -429,7 +506,21 @@ class SoundManager(
 
         try {
             player.setAudioAttributes(musicAudioAttributes)
-            player.setLooping(true)
+            player.setLooping(shouldLoopSingleTrack())
+            player.setOnCompletionListener {
+                if (musicPlayer !== player) return@setOnCompletionListener
+                if (playlistTracks.size > 1 && shouldPlayMusic() && !isAudioPausedByLifecycle) {
+                    val nextIdx = (activePlaylistIndex + 1) % playlistTracks.size
+                    activePlaylistIndex = nextIdx
+                    onActiveTrackChangedListener?.invoke(nextIdx)
+                    val nextUri = playlistTracks[nextIdx].uri
+                    customMusicUri = nextUri
+                    // Even if nextUri equals current (identical uri edge case), ensure it replays
+                    if (musicPlayer == null || loadedSourceKey != nextUri) {
+                        startOrPrepareMusic(forceNewIfEnded = true)
+                    }
+                }
+            }
             player.setOnPreparedListener {
                 if (musicPlayer !== player) return@setOnPreparedListener
                 isPlayerPrepared = true
@@ -599,7 +690,9 @@ class SoundManager(
             isPreparing = isPreparing,
             activeSourceKind = sourceKind,
             activeUri = uri,
-            fallbackNotice = fallbackNotice
+            fallbackNotice = fallbackNotice,
+            activeTrackIndex = activePlaylistIndex,
+            trackCount = playlistTracks.size
         )
     }
 

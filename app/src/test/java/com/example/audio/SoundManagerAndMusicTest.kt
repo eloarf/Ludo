@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.R
+import com.example.data.preferences.CustomMusicTrack
+import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -39,6 +41,7 @@ class SoundManagerAndMusicTest {
         var dataSourceUri: Uri? = null
         private var preparedListener: (() -> Unit)? = null
         private var errorListener: ((Int, Int) -> Boolean)? = null
+        private var completionListener: (() -> Unit)? = null
 
         override fun setAudioAttributes(attributes: AudioAttributes) = Unit
 
@@ -64,6 +67,10 @@ class SoundManagerAndMusicTest {
 
         override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
             errorListener = listener
+        }
+
+        override fun setOnCompletionListener(listener: () -> Unit) {
+            completionListener = listener
         }
 
         override fun prepareAsync() {
@@ -94,6 +101,10 @@ class SoundManagerAndMusicTest {
 
         fun simulateError(what: Int = 1, extra: Int = -1004) {
             errorListener?.invoke(what, extra)
+        }
+
+        fun simulateCompletion() {
+            completionListener?.invoke()
         }
     }
 
@@ -272,5 +283,73 @@ class SoundManagerAndMusicTest {
         val cleared = repo.preferencesFlow.first()
         assertNull(cleared.customMusicUri)
         assertNull(cleared.customMusicName)
+        assertTrue(cleared.effectivePlaylist.isEmpty())
+    }
+
+    @Test
+    fun `UserPreferencesRepository enforces max 5 playlist tracks and manages removal cleanly`() = runTest {
+        val repo = UserPreferencesRepository(context)
+        repo.clearCustomMusic()
+
+        for (i in 1..5) {
+            val added = repo.addCustomMusicTrack("content://tracks/t$i.mp3", "Track $i.mp3", replaceLastIfFull = false)
+            assertTrue(added)
+        }
+        val extraAdded = repo.addCustomMusicTrack("content://tracks/t6.mp3", "Track 6.mp3", replaceLastIfFull = false)
+        assertFalse("6th track must be rejected when replaceLastIfFull = false", extraAdded)
+
+        val fullPrefs = repo.preferencesFlow.first()
+        assertEquals(UserPreferences.MAX_CUSTOM_TRACKS, fullPrefs.effectivePlaylist.size)
+        assertEquals(4, fullPrefs.effectiveActiveTrackIndex)
+
+        repo.removeCustomMusicTrack(0)
+        val afterRemove = repo.preferencesFlow.first()
+        assertEquals(4, afterRemove.effectivePlaylist.size)
+        assertEquals("Track 2.mp3", afterRemove.effectivePlaylist.first().displayName)
+        assertEquals(3, afterRemove.effectiveActiveTrackIndex)
+
+        repo.stepMusicTrack(1)
+        val wrapped = repo.preferencesFlow.first()
+        assertEquals(0, wrapped.effectiveActiveTrackIndex)
+    }
+
+    @Test
+    fun `playlist auto-advances sequentially across multiple tracks and loops when single track`() {
+        val tracks = listOf(
+            MusicTrackEntry("content://tracks/one.mp3", "one.mp3"),
+            MusicTrackEntry("content://tracks/two.mp3", "two.mp3"),
+            MusicTrackEntry("content://tracks/three.mp3", "three.mp3")
+        )
+        val changedIndices = mutableListOf<Int>()
+        soundManager.setOnActiveTrackChangedListener { changedIndices += it }
+        soundManager.setPlaylist(tracks, selectedIndex = 0)
+        soundManager.musicEnabled = true
+
+        val player1 = factory.createdEmptyPlayers[0]
+        assertFalse("Multi-track playlist must disable per-track looping", player1.isLoopingEnabled)
+        player1.simulatePrepared()
+        assertEquals("content://tracks/one.mp3", soundManager.playbackStatus.value.activeUri)
+
+        // Complete track 0 -> advances to track 1
+        player1.simulateCompletion()
+        assertTrue(player1.released)
+        val player2 = factory.createdEmptyPlayers[1]
+        assertEquals(Uri.parse("content://tracks/two.mp3"), player2.dataSourceUri)
+        player2.simulatePrepared()
+        assertEquals(listOf(1), changedIndices)
+
+        // Manual next -> wraps to track 2, then track 0; previous steps backward cleanly
+        soundManager.nextTrack()
+        factory.createdEmptyPlayers[2].simulatePrepared()
+        assertEquals(Uri.parse("content://tracks/three.mp3"), soundManager.playbackStatus.value.activeUri)
+
+        soundManager.previousTrack()
+        factory.createdEmptyPlayers[3].simulatePrepared()
+        assertEquals(Uri.parse("content://tracks/two.mp3"), soundManager.playbackStatus.value.activeUri)
+
+        // Reduce playlist to 1 track -> re-enables single-track looping
+        soundManager.setPlaylist(listOf(tracks.first()), selectedIndex = 0)
+        val singlePlayer = factory.createdEmptyPlayers.last()
+        assertTrue("Single custom track must loop automatically", singlePlayer.isLoopingEnabled)
     }
 }

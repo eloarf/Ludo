@@ -6,9 +6,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -71,14 +71,13 @@ import com.example.game.model.RulesConfig
 import com.example.game.model.SeatColor
 import com.example.ui.components.ArcadeBackground
 import com.example.ui.components.ArcadeCard
-import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.theme.ArcadeCardBorder
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.ArcadeSurface
 import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
@@ -88,6 +87,7 @@ import com.example.ui.theme.NeonPurple
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChaosLabScreen(
     preferences: UserPreferences,
@@ -103,7 +103,7 @@ fun ChaosLabScreen(
         ?: preferences.chaosPresets.first()
 
     var draft by remember(activePreset.id) { mutableStateOf(activePreset.config) }
-    var playerCount by remember { mutableIntStateOf(preferences.defaultPlayerCount.coerceIn(2, 4)) }
+    var playerCount by remember { mutableIntStateOf(preferences.defaultPlayerCount.coerceIn(2, 6)) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -196,8 +196,8 @@ fun ChaosLabScreen(
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = NeonPink.copy(alpha = 0.28f),
-                                        selectedLabelColor = TextPrimary
+                                        selectedContainerColor = NeonPink.copy(alpha = 0.24f),
+                                        selectedLabelColor = ChocolateDark
                                     )
                                 )
                             }
@@ -205,15 +205,18 @@ fun ChaosLabScreen(
 
                         feedbackMessage?.let { msg ->
                             Spacer(Modifier.height(6.dp))
-                            Text(msg, style = MaterialTheme.typography.labelMedium, color = LimeGreen)
+                            Text(msg, style = MaterialTheme.typography.labelMedium, color = ChocolateDark)
                         }
                     }
 
                     // Intensity & Event Cadence
-                    ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.5f)) {
+                    ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.55f)) {
                         Text("Chaos Intensity & Cadence", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             ChaosIntensity.entries.forEach { lvl ->
                                 FilterChip(
                                     selected = draft.intensity == lvl,
@@ -222,11 +225,15 @@ fun ChaosLabScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(4.dp))
                         Text(draft.intensity.description, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         Spacer(Modifier.height(10.dp))
                         Text("Trigger Event Frequency", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             listOf(1, 2, 3, 4).forEach { turns ->
                                 FilterChip(
                                     selected = draft.eventFrequencyTurns == turns,
@@ -281,19 +288,19 @@ fun ChaosLabScreen(
                         if (!draft.anyEventModifierEnabled) {
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Warning, contentDescription = null, tint = GoldCoin, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Warning, contentDescription = null, tint = ArcadeOrange, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "All 5 event pools are OFF — only Double Dice & Lucky 7 events will trigger.",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = GoldCoin
+                                    color = ChocolateDark
                                 )
                             }
                         }
                     }
 
                     // Victory Condition, AI Difficulty & Players
-                    ArcadeCard(borderColor = GoldCoin.copy(alpha = 0.6f)) {
+                    ArcadeCard(borderColor = GoldCoin.copy(alpha = 0.65f)) {
                         Text("Victory Condition", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(Modifier.height(6.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -304,12 +311,17 @@ fun ChaosLabScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable { draft = draft.copy(victoryCondition = vc) },
-                                    color = if (selected) GoldCoin.copy(alpha = 0.16f) else ArcadeNavyDeep,
-                                    border = BorderStroke(1.dp, if (selected) GoldCoin else ArcadeCardBorder),
+                                    color = if (selected) GoldCoin.copy(alpha = 0.18f) else ArcadeSurfaceElevated,
+                                    border = BorderStroke(1.2.dp, if (selected) GoldCoin else ArcadeCardBorder.copy(alpha = 0.4f)),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Column(Modifier.padding(10.dp)) {
-                                        Text(vc.label, style = MaterialTheme.typography.titleSmall, color = if (selected) GoldCoin else TextPrimary)
+                                        Text(
+                                            vc.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ChocolateDark
+                                        )
                                         Text(vc.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                     }
                                 }
@@ -319,7 +331,10 @@ fun ChaosLabScreen(
                         Spacer(Modifier.height(12.dp))
                         Text("Opponent AI Difficulty", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             AIDifficulty.entries.forEach { diff ->
                                 FilterChip(
                                     selected = draft.aiDifficulty == diff,
@@ -330,25 +345,28 @@ fun ChaosLabScreen(
                         }
 
                         Spacer(Modifier.height(10.dp))
-                        Text("Players (1 Human + AI Rivals)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Text("Players (1 Human + AI Rivals • 2–6 Players)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(2, 3, 4).forEach { count ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(2, 3, 4, 5, 6).forEach { count ->
                                 FilterChip(
                                     selected = playerCount == count,
                                     onClick = { playerCount = count },
-                                    label = { Text("$count Players") }
+                                    label = { Text("${count}P") }
                                 )
                             }
                         }
                     }
 
                     // Live Match Summary Card
-                    ArcadeCard(borderColor = LimeGreen.copy(alpha = 0.6f)) {
+                    ArcadeCard(borderColor = LimeGreen.copy(alpha = 0.65f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Bolt, contentDescription = null, tint = LimeGreen)
                             Spacer(Modifier.width(8.dp))
-                            Text("Live Match Summary", style = MaterialTheme.typography.titleMedium, color = LimeGreen)
+                            Text("Live Match Summary", style = MaterialTheme.typography.titleMedium, color = ChocolateDark)
                         }
                         Spacer(Modifier.height(6.dp))
                         val enabledList = listOfNotNull(
@@ -372,7 +390,7 @@ fun ChaosLabScreen(
                         Text(
                             text = "Win: ${draft.victoryCondition.label} • AI: ${draft.aiDifficulty.label} • Code: $shareCode",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ElectricBlue
+                            color = ChocolateDark
                         )
                     }
 
@@ -475,8 +493,8 @@ fun ChaosLabScreen(
                 Spacer(Modifier.height(4.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = ArcadeNavyDeep,
-                    border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.6f))
+                    color = ArcadeSurfaceElevated,
+                    border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -485,12 +503,12 @@ fun ChaosLabScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(shareCode, style = MaterialTheme.typography.titleSmall, color = ElectricBlue)
+                        Text(shareCode, style = MaterialTheme.typography.titleSmall, color = ChocolateDark)
                         IconButton(onClick = {
                             clipboard.setText(AnnotatedString(shareCode))
                             feedbackMessage = "Copied code $shareCode!"
                         }) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Code", tint = TextPrimary)
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy Code", tint = ChocolateDark)
                         }
                     }
                 }
@@ -556,7 +574,7 @@ private fun ChaosModifierRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Text(description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                Text(limitation, style = MaterialTheme.typography.labelSmall, color = GoldCoin.copy(alpha = 0.85f))
+                Text(limitation, style = MaterialTheme.typography.labelSmall, color = ArcadeOrange)
             }
             Spacer(Modifier.width(8.dp))
             Switch(checked = checked, onCheckedChange = onCheckedChange)

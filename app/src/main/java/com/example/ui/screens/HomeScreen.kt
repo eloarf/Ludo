@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,15 +69,19 @@ import com.example.ui.components.ArcadeCard
 import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.theme.ArcadeCardBorder
-import com.example.ui.theme.ArcadeNavyDeep
 import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.ArcadeSurface
 import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
+import com.example.ui.theme.ChocolateMilk
+import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.StrawberryFrost
+import com.example.ui.theme.TextOnChocolate
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -125,7 +131,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Top Player Profile Strip
-                ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.45f)) {
+                ArcadeCard(borderColor = ElectricBlue.copy(alpha = 0.55f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -134,13 +140,13 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(NeonPink, NeonPurple))),
+                                .background(Brush.linearGradient(listOf(NeonPink, ChocolateDark))),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "L${profile.level}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
+                                color = TextOnChocolate,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -162,8 +168,8 @@ fun HomeScreen(
                                     .fillMaxWidth()
                                     .height(7.dp)
                                     .clip(CircleShape),
-                                color = LimeGreen,
-                                trackColor = ArcadeNavyDeep
+                                color = NeonPink,
+                                trackColor = ArcadeSurfaceElevated
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -175,13 +181,13 @@ fun HomeScreen(
                                 .testTag("home_settings_button"),
                             shape = CircleShape,
                             color = ArcadeSurfaceElevated,
-                            border = BorderStroke(1.dp, ArcadeCardBorder)
+                            border = BorderStroke(1.2.dp, ArcadeCardBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Settings,
                                     contentDescription = "Settings",
-                                    tint = TextPrimary
+                                    tint = ChocolateDark
                                 )
                             }
                         }
@@ -197,7 +203,7 @@ fun HomeScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_ludo_hero),
-                        contentDescription = "Ludo Chaos Neon Arena",
+                        contentDescription = "Ludo Chaos Tabletop Arena",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
@@ -207,8 +213,8 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        ArcadeNavyDeep.copy(alpha = 0.25f),
-                                        ArcadeNavyDeep.copy(alpha = 0.88f)
+                                        ChocolateDark.copy(alpha = 0.22f),
+                                        ChocolateDark.copy(alpha = 0.86f)
                                     )
                                 )
                             )
@@ -225,31 +231,31 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.Casino,
                                 contentDescription = null,
-                                tint = NeonPink,
+                                tint = StrawberryFrost,
                                 modifier = Modifier.size(30.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "LUDO CHAOS",
                                 style = MaterialTheme.typography.displayMedium,
-                                color = TextPrimary,
+                                color = TextOnChocolate,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "13 Worlds • Local Multiplayer • Offline AI",
+                            text = "13 Worlds • 2–6 Players • Offline AI",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = ElectricBlue
+                            color = StrawberryFrost
                         )
                     }
                 }
 
-                // Resume Saved Match Banner (if unfinished match exists)
+                // Return to Active / Saved Match Banner
                 if (savedMatch != null) {
                     ArcadeCard(
                         borderColor = LimeGreen,
-                        containerColor = Color(0xFF11262A)
+                        containerColor = Color(0xFFE7FAEE)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -258,19 +264,20 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Filled.Restore,
                                 contentDescription = null,
-                                tint = LimeGreen,
-                                modifier = Modifier.size(28.dp)
+                                tint = ChocolateDark,
+                                modifier = Modifier.size(26.dp)
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Unfinished Match Ready",
+                                    text = "Match In Progress",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = LimeGreen
+                                    fontWeight = FontWeight.Bold,
+                                    color = ChocolateDark
                                 )
                                 Text(
-                                    text = "${savedMatch.mode.displayName} • Turn ${savedMatch.turnNumber}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = "${savedMatch.mode.displayName} • ${savedMatch.players.size}P • Turn ${savedMatch.turnNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
                             }
@@ -280,13 +287,26 @@ fun HomeScreen(
                                     .clickable(onClick = onContinueMatch)
                                     .testTag("continue_match_button"),
                                 color = LimeGreen,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ChocolateDark)
                             ) {
                                 Text(
-                                    text = "RESUME",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = ArcadeNavyDeep,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    text = "RETURN TO GAME",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextOnChocolate,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onDiscardSavedMatch,
+                                modifier = Modifier.testTag("discard_saved_match_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Discard Saved Match",
+                                    tint = CrimsonAlert,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -383,7 +403,7 @@ fun HomeScreen(
                         title = "Settings",
                         subtitle = "Audio & Rules",
                         icon = Icons.Filled.Settings,
-                        accent = LimeGreen,
+                        accent = ChocolateMilk,
                         onClick = onOpenSettings,
                         modifier = Modifier
                             .weight(1f)
@@ -406,7 +426,7 @@ private fun HomeTileButton(
 ) {
     ArcadeCard(
         modifier = modifier,
-        borderColor = accent.copy(alpha = 0.45f),
+        borderColor = accent.copy(alpha = 0.55f),
         containerColor = ArcadeSurface,
         onClick = onClick
     ) {

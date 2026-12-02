@@ -93,7 +93,7 @@ object MoveValidator {
 
         val candidateTokens = if (state.mode == GameMode.TEAM_BATTLE && ownAllFinished) {
             val teammate = state.players.firstOrNull {
-                !it.isEliminated && it.seat != current.seat && rules.isTeammate(current, it)
+                it.isMatchActive && it.seat != current.seat && rules.isTeammate(current, it)
             }
             if (teammate != null) state.tokensFor(teammate.seat) else ownTokens
         } else {
@@ -159,8 +159,19 @@ object MoveValidator {
                         moveLabel = label ?: "Reverse ($steps)"
                     )
                 } else {
+                    val passiveBonus = (steps - roll.total).coerceAtLeast(0)
                     val rawTarget = token.progress + steps
-                    if (state.rulesConfig.exactRollToFinish && rawTarget > spec.finishStep) {
+                    val allowSuddenDeathFinish = state.mode == GameMode.LUDO_RUSH &&
+                        state.specialState.suddenDeathActive &&
+                        token.progress + 1 <= spec.finishStep
+                    val bonusCausedOvershoot = passiveBonus > 0 &&
+                        (token.progress + roll.total) <= spec.finishStep &&
+                        rawTarget > spec.finishStep
+                    if (state.rulesConfig.exactRollToFinish &&
+                        rawTarget > spec.finishStep &&
+                        !allowSuddenDeathFinish &&
+                        !bonusCausedOvershoot
+                    ) {
                         continue
                     }
                     var finalProgress = rawTarget.coerceAtMost(spec.finishStep)
@@ -238,7 +249,7 @@ object MoveValidator {
         val spec = state.boardSpec
         val opponentsOnTile = state.tokens.filter { t ->
             val ownerState = state.playerFor(t.owner)
-            !ownerState.isEliminated &&
+            ownerState.isMatchActive &&
                 t.globalTrackIndex(spec) == trackIndex &&
                 !rules.isTeammate(attacker, ownerState)
         }

@@ -2,6 +2,16 @@ package com.example.game.model
 
 import com.squareup.moshi.JsonClass
 
+data class ModeGuideSpec(
+    val objective: String,
+    val uniqueRules: List<String>,
+    val specialEvents: String,
+    val tokenAbilities: String,
+    val victoryAndElimination: String,
+    val concreteExample: String,
+    val chaosLevel: String
+)
+
 enum class GameMode(
     val displayName: String,
     val tagline: String,
@@ -16,7 +26,7 @@ enum class GameMode(
         displayName = "Classic Ludo",
         tagline = "Pure tactical race",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Roll 6 to launch, land safe stars, capture rivals, and race all 4 tokens home.",
         isSpecialMode = false,
         intensityBadge = "Standard"
@@ -25,7 +35,7 @@ enum class GameMode(
         displayName = "Chaos Mode",
         tagline = "Wild arcade events",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Teleports, Shields, Swaps, Double Dice, Lucky 7s, Reverse & Meteor Showers!",
         isSpecialMode = false,
         intensityBadge = "Chaotic"
@@ -34,8 +44,8 @@ enum class GameMode(
         displayName = "Speed Ludo",
         tagline = "2-minute blitz",
         minPlayers = 2,
-        maxPlayers = 4,
-        description = "1 token per player on a compact 28-tile arena with boost pads & fast launch.",
+        maxPlayers = 6,
+        description = "1 token per player on a compact arena with boost pads & fast launch (1 or 6).",
         isSpecialMode = false,
         intensityBadge = "Fast"
     ),
@@ -43,25 +53,25 @@ enum class GameMode(
         displayName = "Treasure Hunt",
         tagline = "Loot & glory",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Collect chests & gems, dodge cursed traps, claim capture bounties to hit the coin goal.",
         isSpecialMode = false,
         intensityBadge = "Tactical"
     ),
     TEAM_BATTLE(
         displayName = "Team Battle",
-        tagline = "2v2 alliance",
+        tagline = "2v2 or 3v3 alliance",
         minPlayers = 4,
-        maxPlayers = 4,
-        description = "Opposite corners unite! Teammates stack safely, share assists, and win together.",
+        maxPlayers = 6,
+        description = "Opposite seats unite! Teammates stack safely, share assists, and win together.",
         isSpecialMode = false,
-        intensityBadge = "2v2"
+        intensityBadge = "Team"
     ),
     GLITCH_WORLD(
         displayName = "Glitch World",
         tagline = "Unstable digital matrix",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Corrupted Void tiles vanish, Unstable Sectors phase-shift tokens ±2 spaces, and Anomaly Gates warp across the grid.",
         isSpecialMode = true,
         intensityBadge = "High Volatility",
@@ -75,7 +85,7 @@ enum class GameMode(
         displayName = "Elemental War",
         tagline = "Fire • Water • Earth • Bolt",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Command Fire, Water, Earth, or Lightning! Unleash unique elemental skills and exploit counter-matchups.",
         isSpecialMode = true,
         intensityBadge = "Strategic",
@@ -89,12 +99,12 @@ enum class GameMode(
         displayName = "Cosmic Chaos",
         tagline = "Wormholes & gravity",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Navigate linked twin Wormholes, survive Gravity Wells that pull nearby tokens, and ride Solar Surges or Time Rifts.",
         isSpecialMode = true,
         intensityBadge = "Orbital",
         rulesBullets = listOf(
-            "Linked Wormholes (6↔32 and 19↔45) warp landing tokens across deep space while preserving valid routes.",
+            "Linked twin Wormholes warp landing tokens across deep space while preserving valid routes.",
             "Gravity Wells pull nearby exposed track tokens 1 tile inward; Solar Surge grants +2 steps for 2 turns.",
             "Time Rifts temporarily reverse track movement for 2 turns with full preview."
         )
@@ -103,21 +113,21 @@ enum class GameMode(
         displayName = "King of the Board",
         tagline = "Control & crown arena",
         minPlayers = 2,
-        maxPlayers = 4,
-        description = "Capture 4 Quadrant Control Zones and the roving Crown Tile! First player to hit the Territory Score target wins.",
+        maxPlayers = 6,
+        description = "Capture Quadrant Control Zones and the roving Crown Tile! Hit the Territory Score target to place.",
         isSpecialMode = true,
         intensityBadge = "Domination",
         rulesBullets = listOf(
-            "Hold Quadrant Zones (+1 pt/turn) and the rotating Crown Zone (+2 pts/turn, +3 instant claim bonus).",
+            "Hold Control Zones (+1 pt/turn) and the rotating Crown Zone (+2 pts/turn, +3 instant claim bonus).",
             "Control Zones are NEVER safe squares — opponents can capture you to steal territory!",
-            "Bringing tokens home awards +4 Territory Points; first to target score (default 25) claims the Crown!"
+            "Bringing tokens home awards +4 Territory Points; hitting the target score locks in your finish rank!"
         )
     ),
     ABSOLUTE_MADNESS(
         displayName = "Absolute Madness",
         tagline = "Maximum overdrive",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Hyper-frequent Chaos Lab events fused with Tectonic Shifts, Mass Portals, and Surge drops — bounded and fair!",
         isSpecialMode = true,
         intensityBadge = "Extreme",
@@ -131,7 +141,7 @@ enum class GameMode(
         displayName = "Haunted Ludo",
         tagline = "Ghosts, wards & curses",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Dodge Roaming Ghosts, cross twin Spirit Gates, claim Holy Ground, and cast Spirit Ward to block Possession.",
         isSpecialMode = true,
         intensityBadge = "Supernatural",
@@ -145,7 +155,7 @@ enum class GameMode(
         displayName = "Ludo Rush",
         tagline = "Timed arcade blitz",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Race the turn clock with 2 tokens per player! Build Speed Streaks, hit Rush +2 pads, and survive Sudden Death.",
         isSpecialMode = true,
         intensityBadge = "Hyperblitz",
@@ -159,7 +169,7 @@ enum class GameMode(
         displayName = "Dream Logic",
         tagline = "Reality bends each cycle",
         minPlayers = 2,
-        maxPlayers = 4,
+        maxPlayers = 6,
         description = "Master Mirror World, Reverse Dreams, Double Vision choices, and Dream Shifts — or spend Lucid Moment to resist!",
         isSpecialMode = true,
         intensityBadge = "Surreal",
@@ -169,6 +179,145 @@ enum class GameMode(
             "Spend a Lucid Moment charge before rolling to restore normal physics for your turn!"
         )
     );
+
+    val guideSpec: ModeGuideSpec
+        get() = when (this) {
+            CLASSIC -> ModeGuideSpec(
+                objective = "Bring all 4 tokens from your home base, around the track, and into the center finish wedge.",
+                uniqueRules = listOf(
+                    "Roll a 6 to launch a token out of base (early dry streaks boost 6 odds from 30% up to 70%).",
+                    "Safe stars protect tokens from capture; captures send unshielded rivals back to base.",
+                    "Rolling a 6, capturing a rival, or finishing a token grants a bonus roll."
+                ),
+                specialEvents = "None — pure classic Ludo skill and positioning.",
+                tokenAbilities = "None. Stack allies or park on safe stars for defense.",
+                victoryAndElimination = "Each player who gets all 4 tokens home locks in a podium rank (1st, 2nd, 3rd...). Match continues until only 1 unfinished player remains.",
+                concreteExample = "If your token is 4 steps from a rival on an unprotected cream tile and you roll a 4, tap your token to knock them back to base and earn an immediate bonus roll!",
+                chaosLevel = "Low"
+            )
+            CHAOS -> ModeGuideSpec(
+                objective = "Survive wild Chaos Lab twists and finish all 4 tokens (or be the Last Player Standing if enabled).",
+                uniqueRules = listOf(
+                    "Chaos events fire on a turn cadence with step-by-step visual previews and an event log.",
+                    "Includes Meteor Showers, Board Transforms, Double Dice, Lucky Seven, and Swaps.",
+                    "Shields can block captures or meteor hits depending on Chaos Lab settings."
+                ),
+                specialEvents = "Teleport Portals, Aegis Shields, Stasis Traps, Reverse Polarity, Quantum Swaps, Meteors, & Ability Drops.",
+                tokenAbilities = "Held Chaos Ability button unlocks before rolling (Dash +3, Shield, Portal Teleport, Swap, or Reverse Hex).",
+                victoryAndElimination = "Players placing all tokens win podium ranks until 1 remains — or captures drain lives down to 0 if Elimination is active.",
+                concreteExample = "You draw 'Double Dice Overdrive': roll two dice totaling 9, smash past a Meteor tile using your Shield, and steal a safe star!",
+                chaosLevel = "High"
+            )
+            SPEED -> ModeGuideSpec(
+                objective = "Sprint 1 token around a compact speed track and reach the center before opponents!",
+                uniqueRules = listOf(
+                    "1 token per player on a compact fast-loop arena.",
+                    "Rolling either 1 OR 6 launches your token out of base immediately.",
+                    "Speed Boost pads propel landing tokens +2 extra spaces."
+                ),
+                specialEvents = "Speed Boost pads at fixed intervals on the track.",
+                tokenAbilities = "None — pure blitz pacing.",
+                victoryAndElimination = "First players into their center wedge claim podium places until 1 player remains.",
+                concreteExample = "Roll a 1 to exit base on turn 1, then roll a 2 onto a Boost Pad to shoot +2 extra tiles ahead of the pack!",
+                chaosLevel = "Medium"
+            )
+            TREASURE_HUNT -> ModeGuideSpec(
+                objective = "Collect chests and claim capture bounties to reach the coin target (or finish all tokens).",
+                uniqueRules = listOf(
+                    "Chests (+30), Gems (+50), Vaults (+75), and Cursed Traps (-15) spawn across the track.",
+                    "Capturing rivals awards a +40 coin bounty when Capture Bounties are enabled."
+                ),
+                specialEvents = "Chests replenish automatically whenever fewer than 3 remain on the board.",
+                tokenAbilities = "Standard movement with risk-reward routing toward high-value tiles.",
+                victoryAndElimination = "Hitting the coin target or finishing all tokens earns a placement rank until 1 player remains.",
+                concreteExample = "Skip a safe star to land on a Neon Gem (+50 coins) and hit 150 coins to lock in 1st place!",
+                chaosLevel = "Medium"
+            )
+            TEAM_BATTLE -> ModeGuideSpec(
+                objective = "Unite with teammates on opposite seats (2v2 or 3v3) to bring your entire team's tokens home.",
+                uniqueRules = listOf(
+                    "Teammates can share tiles safely without ever capturing each other.",
+                    "Once your own tokens are finished, your rolls automatically help your teammate's tokens!"
+                ),
+                specialEvents = "Shared alliance synergy across the board.",
+                tokenAbilities = "Team assist turns once you finish all your own pieces.",
+                victoryAndElimination = "The first alliance whose members finish according to Team Win Condition claims victory together.",
+                concreteExample = "Pink finishes all 4 tokens, then rolls a 5 on their next turn to push Green's final piece straight into home!",
+                chaosLevel = "Medium"
+            )
+            GLITCH_WORLD -> ModeGuideSpec(
+                objective = "Navigate a shifting digital matrix and get all 4 tokens home before reality scrambles your lead.",
+                uniqueRules = rulesBullets,
+                specialEvents = "Every 2 turns, new Void gaps or Unstable Sectors spawn, or unshielded tokens Scramble places.",
+                tokenAbilities = "Void Phase automatically steps +1 if a Void tile would otherwise trap all moves.",
+                victoryAndElimination = "Bring all 4 tokens home to lock in podium ranks; play continues until 1 player remains.",
+                concreteExample = "Your roll lands directly on a Corrupted Void gap — Void Phase triggers cleanly so you skip +1 safely past the gap!",
+                chaosLevel = "High"
+            )
+            ELEMENTAL_WAR -> ModeGuideSpec(
+                objective = "Outplay rival elements and race all 4 tokens home using tactical cooldown abilities.",
+                uniqueRules = rulesBullets,
+                specialEvents = "Captures that exploit the element counter triangle award +1 bonus skill charge.",
+                tokenAbilities = "Tap your Element Skill button before rolling: Flame Strike (+2 & pierce), Flow Shield (+1 & shield), Stone Guard (2-turn anchor), or Quickstep (+3 dash).",
+                victoryAndElimination = "Bring all 4 tokens home to claim podium places until 1 player remains.",
+                concreteExample = "Fire captures Earth: you pierce their guard, earn +1 Flame Strike charge, and ignite +2 steps next turn!",
+                chaosLevel = "Medium"
+            )
+            COSMIC_CHAOS -> ModeGuideSpec(
+                objective = "Ride linked twin Wormholes and adapt to Gravity Pulls and Time Rifts to finish all 4 tokens.",
+                uniqueRules = rulesBullets,
+                specialEvents = "Every 3 turns triggers either Gravity Pull (tugs nearby exposed tokens 1 tile), Solar Surge (+2 steps), or Time Rift (reverse track).",
+                tokenAbilities = "Wormholes warp tokens cleanly between Alpha & Beta pairs without softlocking progress.",
+                victoryAndElimination = "Finish all 4 tokens to lock in podium placements until 1 player remains.",
+                concreteExample = "Land on Wormhole Alpha to catapult halfway across the board, then ride Solar Surge (+2) straight toward your home stretch!",
+                chaosLevel = "High"
+            )
+            KING_OF_THE_BOARD -> ModeGuideSpec(
+                objective = "Capture Quadrant Control Zones and the orbiting Crown Tile to reach the Territory Score goal first!",
+                uniqueRules = rulesBullets,
+                specialEvents = "Every 4 turns the Crown Tile orbits to a new sector, awarding +3 points on first capture.",
+                tokenAbilities = "Territory Control rewards holding multiple zones simultaneously instead of passive hiding.",
+                victoryAndElimination = "Reaching the Territory Score target (or breaking ties if all tokens finish) locks in your rank until 1 player remains.",
+                concreteExample = "Capture the Crown Orbit (+3 instant) and hold 2 Control Zones for +4 passive points per turn to overtake the leader!",
+                chaosLevel = "Medium"
+            )
+            ABSOLUTE_MADNESS -> ModeGuideSpec(
+                objective = "Master constant high-frequency Chaos events and Tectonic Shifts to win by race or survival!",
+                uniqueRules = rulesBullets,
+                specialEvents = "Chaos Lab events every 1–2 turns plus Tectonic Shifts pushing all active track tokens +1 step.",
+                tokenAbilities = "Full Chaos Lab abilities (Shield, Dash, Teleport, Swap, Reverse Hex) spawn rapidly.",
+                victoryAndElimination = "Supports Race Home, Last Player Standing, or Hybrid podium placement until 1 player remains.",
+                concreteExample = "Spend Nitro Dash +3 right before a Tectonic Shift +1 pushes your whole team past a dangerous ambush!",
+                chaosLevel = "Extreme"
+            )
+            HAUNTED_LUDO -> ModeGuideSpec(
+                objective = "Avoid Roaming Ghosts, cleanse curses on Holy Ground, and finish all 4 tokens.",
+                uniqueRules = rulesBullets,
+                specialEvents = "Every 4 turns spawns new Ghosts/Holy Ground or casts Spectral Possession (reverse move next turn).",
+                tokenAbilities = "Activate Spirit Ward before rolling (3-turn cooldown) to shield a token and purge any active Slow or Reverse curses.",
+                victoryAndElimination = "Bring all 4 tokens home to place in order until 1 player remains.",
+                concreteExample = "If a Ghost tags you with -1 Slow Curse, cast Spirit Ward before rolling to cleanse the curse and guard your lead piece!",
+                chaosLevel = "High"
+            )
+            LUDO_RUSH -> ModeGuideSpec(
+                objective = "Beat the live turn timer with 2 tokens per player, chaining Speed Streaks into Sudden Death!",
+                uniqueRules = rulesBullets,
+                specialEvents = "Sudden Death activates late-match, adding +1 turbo step to every roll.",
+                tokenAbilities = "Quick turns build up to a 2+ Speed Streak (+1 bonus step); Rush pads jump +2 tiles.",
+                victoryAndElimination = "Bring both tokens home before rivals to claim podium spots until 1 player remains.",
+                concreteExample = "Roll fast back-to-back to light up a Speed Streak (+1) and land on a Rush +2 pad for a massive +3 surge!",
+                chaosLevel = "High"
+            )
+            DREAM_LOGIC -> ModeGuideSpec(
+                objective = "Bend shifting Dream Rules to your advantage and guide all 4 tokens home.",
+                uniqueRules = rulesBullets,
+                specialEvents = "Dream Rule shifts every 3 turns: Mirror World -> Reverse Dream -> Double Vision -> Dream Shift -> Awakened Flow.",
+                tokenAbilities = "Activate Lucid Moment before rolling to restore normal physics for 1 turn (ignores Mirror/Reverse/Shift!).",
+                victoryAndElimination = "Finish all 4 tokens to lock in podium placements until 1 player remains.",
+                concreteExample = "During Mirror World, rolling a 1 moves 6 spaces AND can launch a token from base!",
+                chaosLevel = "High"
+            )
+        }
 
     companion object {
         val coreModes: List<GameMode> get() = entries.filter { !it.isSpecialMode }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.UserPreferences
 import com.example.game.model.AIDifficulty
@@ -62,21 +65,26 @@ import com.example.game.model.SpecialModeCompatibility
 import com.example.game.model.TeamWinCondition
 import com.example.game.model.TreasureWinCondition
 import com.example.game.rendering.seatAccentColor
+import com.example.game.rendering.seatDarkColor
 import com.example.ui.components.ArcadeBackground
 import com.example.ui.components.ArcadeCard
+import com.example.ui.components.ArcadePillBadge
 import com.example.ui.components.NeonGradientButton
 import com.example.ui.components.ScreenTopBar
 import com.example.ui.theme.ArcadeCardBorder
-import com.example.ui.theme.ArcadeNavyDeep
+import com.example.ui.theme.ArcadeOrange
 import com.example.ui.theme.ArcadeSurfaceElevated
+import com.example.ui.theme.ChocolateDark
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.LimeGreen
 import com.example.ui.theme.NeonPink
 import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.TextOnChocolate
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
     mode: GameMode,
@@ -85,22 +93,38 @@ fun SetupScreen(
     onBack: () -> Unit,
     onStartMatch: (List<PlayerConfig>, RulesConfig) -> Unit
 ) {
-    val fixed4Players = mode == GameMode.TEAM_BATTLE
+    val isTeamBattle = mode == GameMode.TEAM_BATTLE
+    val allowedCounts = if (isTeamBattle) listOf(4, 6) else listOf(2, 3, 4, 5, 6)
     var playerCount by remember {
-        mutableIntStateOf(if (fixed4Players) 4 else preferences.defaultPlayerCount.coerceIn(mode.minPlayers, mode.maxPlayers))
+        mutableIntStateOf(
+            if (isTeamBattle) {
+                if (preferences.defaultPlayerCount >= 5) 6 else 4
+            } else {
+                preferences.defaultPlayerCount.coerceIn(mode.minPlayers, mode.maxPlayers)
+            }
+        )
     }
 
     val seatStates = remember {
         mutableStateListOf(
             PlayerConfig(SeatColor.PINK, playerDisplayName.ifBlank { "Player 1" }, PlayerType.HUMAN, preferences.defaultAiDifficulty, 0),
-            PlayerConfig(SeatColor.BLUE, "Cyber Bot", PlayerType.AI, preferences.defaultAiDifficulty, 1),
-            PlayerConfig(SeatColor.GREEN, "Neon Bot", PlayerType.AI, preferences.defaultAiDifficulty, 0),
-            PlayerConfig(SeatColor.ORANGE, "Nova Bot", PlayerType.AI, preferences.defaultAiDifficulty, 1)
+            PlayerConfig(SeatColor.BLUE, "Blue Bot", PlayerType.AI, preferences.defaultAiDifficulty, 1),
+            PlayerConfig(SeatColor.GREEN, "Mint Bot", PlayerType.AI, preferences.defaultAiDifficulty, 0),
+            PlayerConfig(SeatColor.ORANGE, "Caramel Bot", PlayerType.AI, preferences.defaultAiDifficulty, 1),
+            PlayerConfig(SeatColor.PURPLE, "Plum Bot", PlayerType.AI, preferences.defaultAiDifficulty, 0),
+            PlayerConfig(SeatColor.YELLOW, "Butter Bot", PlayerType.AI, preferences.defaultAiDifficulty, 1)
         )
     }
 
     val seatElements = remember {
-        mutableStateListOf(ElementType.FIRE, ElementType.WATER, ElementType.EARTH, ElementType.LIGHTNING)
+        mutableStateListOf(
+            ElementType.FIRE,
+            ElementType.WATER,
+            ElementType.EARTH,
+            ElementType.LIGHTNING,
+            ElementType.FIRE,
+            ElementType.WATER
+        )
     }
 
     var threeSixesRule by remember { mutableStateOf(true) }
@@ -134,7 +158,7 @@ fun SetupScreen(
             Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ScreenTopBar(
                     title = mode.displayName,
-                    subtitle = "Configure players, AI & rules",
+                    subtitle = "Configure 2–6 players, AI & rules",
                     onBack = onBack,
                     backIcon = Icons.AutoMirrored.Filled.ArrowBack
                 )
@@ -148,11 +172,18 @@ fun SetupScreen(
                 ) {
                     if (mode.isSpecialMode) {
                         ArcadeCard(borderColor = NeonPurple.copy(alpha = 0.65f)) {
-                            Text(
-                                text = "World Rules & Compatibility",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ElectricBlue
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "World Rules & Compatibility",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ChocolateDark
+                                )
+                                ArcadePillBadge(text = mode.intensityBadge, color = NeonPurple)
+                            }
                             Spacer(Modifier.height(4.dp))
                             mode.rulesBullets.forEach { bullet ->
                                 Text("• $bullet", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -161,52 +192,70 @@ fun SetupScreen(
                             if (compatSpec.lockedOptions.isNotEmpty()) {
                                 Spacer(Modifier.height(6.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = GoldCoin, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Lock, contentDescription = null, tint = ArcadeOrange, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = compatSpec.lockedOptions.joinToString(" • "),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = GoldCoin
+                                        color = ChocolateDark
                                     )
                                 }
                             }
                         }
                     }
 
-                    if (!fixed4Players) {
-                        ArcadeCard {
+                    ArcadeCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "Player Count",
+                                text = if (isTeamBattle) "Team Alliance Size" else "Player Count",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                listOf(2, 3, 4).forEach { count ->
-                                    FilterChip(
-                                        selected = playerCount == count,
-                                        onClick = { playerCount = count },
-                                        label = { Text("$count Players") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = ElectricBlue.copy(alpha = 0.25f),
-                                            selectedLabelColor = ElectricBlue
-                                        )
-                                    )
+                            val boardShapeLabel = when (playerCount) {
+                                3 -> "Triangle Board"
+                                5 -> "Pentagon Board"
+                                6 -> "Hexagon Board"
+                                else -> "Classic Cross"
+                            }
+                            ArcadePillBadge(text = boardShapeLabel, color = ElectricBlue)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            allowedCounts.forEach { count ->
+                                val label = if (isTeamBattle) {
+                                    if (count == 4) "4P (2v2)" else "6P (3v3)"
+                                } else {
+                                    "$count Players"
                                 }
+                                FilterChip(
+                                    selected = playerCount == count,
+                                    onClick = { playerCount = count },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ElectricBlue.copy(alpha = 0.22f),
+                                        selectedLabelColor = ChocolateDark
+                                    ),
+                                    modifier = Modifier.testTag("player_count_chip_$count")
+                                )
                             }
                         }
-                    } else {
-                        ArcadeCard(borderColor = NeonPurple) {
+                        if (isTeamBattle) {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "2v2 Team Alliances",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Team Neon (Pink & Green) vs Team Cyber (Blue & Orange)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ElectricBlue
+                                text = if (playerCount == 4) {
+                                    "Team Bubblegum (Pink & Green) vs Team Cocoa (Blue & Orange)"
+                                } else {
+                                    "Team Bubblegum (Pink, Green, Purple) vs Team Cocoa (Blue, Orange, Yellow)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
                             )
                         }
                     }
@@ -215,8 +264,9 @@ fun SetupScreen(
                         val idx = seat.seatNumber
                         val cfg = seatStates[idx]
                         val accent = seatAccentColor(seat)
+                        val darkAccent = seatDarkColor(seat)
 
-                        ArcadeCard(borderColor = accent.copy(alpha = 0.55f)) {
+                        ArcadeCard(borderColor = accent.copy(alpha = 0.65f)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -224,13 +274,14 @@ fun SetupScreen(
                                 Surface(
                                     modifier = Modifier.size(36.dp),
                                     shape = CircleShape,
-                                    color = accent
+                                    color = accent,
+                                    border = BorderStroke(1.5.dp, darkAccent)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = if (cfg.type == PlayerType.HUMAN) Icons.Filled.Person else Icons.Filled.SmartToy,
                                             contentDescription = null,
-                                            tint = ArcadeNavyDeep,
+                                            tint = TextOnChocolate,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -244,15 +295,15 @@ fun SetupScreen(
                                     singleLine = true,
                                     label = {
                                         Text(
-                                            if (mode == GameMode.TEAM_BATTLE) {
-                                                val team = if (idx % 2 == 0) "Team Neon" else "Team Cyber"
+                                            if (isTeamBattle) {
+                                                val team = if (idx % 2 == 0) "Team Bubblegum" else "Team Cocoa"
                                                 "${seat.defaultName} ($team)"
                                             } else seat.defaultName
                                         )
                                     },
                                     modifier = Modifier.weight(1f),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = accent,
+                                        focusedBorderColor = darkAccent,
                                         unfocusedBorderColor = ArcadeCardBorder,
                                         focusedTextColor = TextPrimary,
                                         unfocusedTextColor = TextPrimary
@@ -299,7 +350,7 @@ fun SetupScreen(
                                             },
                                         color = ArcadeSurfaceElevated,
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, accent.copy(alpha = 0.6f))
+                                        border = BorderStroke(1.dp, darkAccent.copy(alpha = 0.65f))
                                     ) {
                                         Box(
                                             contentAlignment = Alignment.Center,
@@ -308,7 +359,8 @@ fun SetupScreen(
                                             Text(
                                                 text = "AI: ${cfg.aiDifficulty.label}",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = accent
+                                                fontWeight = FontWeight.Bold,
+                                                color = darkAccent
                                             )
                                         }
                                     }
@@ -326,7 +378,7 @@ fun SetupScreen(
                                     Text(
                                         text = "Affinity: ${el.title} (${el.abilityName})",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = GoldCoin
+                                        color = ChocolateDark
                                     )
                                     FilterChip(
                                         selected = true,
@@ -380,7 +432,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Chaos Event Frequency", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChaosFrequency.entries.forEach { freq ->
                                     FilterChip(
                                         selected = chaosFrequency == freq,
@@ -408,7 +460,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Coin Victory Target", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(100, 150, 250).forEach { target ->
                                     FilterChip(
                                         selected = treasureTargetCoins == target,
@@ -422,7 +474,7 @@ fun SetupScreen(
                                 checked = treasureCaptureBounty,
                                 onCheckedChange = { treasureCaptureBounty = it }
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TreasureWinCondition.entries.forEach { cond ->
                                     FilterChip(
                                         selected = treasureWinCondition == cond,
@@ -437,7 +489,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Team Victory Condition", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TeamWinCondition.entries.forEach { cond ->
                                     FilterChip(
                                         selected = teamWinCondition == cond,
@@ -452,7 +504,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Territory Score Goal", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(20, 25, 35).forEach { pts ->
                                     FilterChip(
                                         selected = territoryTargetScore == pts,
@@ -467,7 +519,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Turn Timer", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(8, 12, 18).forEach { sec ->
                                     FilterChip(
                                         selected = rushTurnSeconds == sec,
@@ -487,7 +539,7 @@ fun SetupScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("Madness Intensity", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChaosIntensity.entries.forEach { lvl ->
                                     FilterChip(
                                         selected = madnessIntensity == lvl,
@@ -496,7 +548,7 @@ fun SetupScreen(
                                     )
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(1, 2).forEach { turns ->
                                     FilterChip(
                                         selected = madnessCadence == turns,
@@ -519,13 +571,13 @@ fun SetupScreen(
                     NeonGradientButton(
                         text = "START MATCH",
                         icon = Icons.Filled.PlayArrow,
-                        colors = listOf(NeonPink, LimeGreen),
+                        colors = listOf(NeonPink, ArcadeOrange),
                         onClick = {
                             val selectedConfigs = activeSeats.map { seat ->
                                 val raw = seatStates[seat.seatNumber]
                                 raw.copy(
                                     name = raw.name.ifBlank { seat.defaultName },
-                                    teamId = if (mode == GameMode.TEAM_BATTLE) (seat.seatNumber % 2) else seat.seatNumber
+                                    teamId = if (isTeamBattle) (seat.seatNumber % 2) else seat.seatNumber
                                 )
                             }
                             val baseChaos = preferences.activeChaosConfig

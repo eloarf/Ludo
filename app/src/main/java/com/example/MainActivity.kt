@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.MusicTrackEntry
 import com.example.navigation.AppNavigation
 import com.example.ui.theme.LudoChaosTheme
 import com.example.viewmodel.GameViewModel
@@ -44,17 +45,30 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val prefs by homeViewModel.preferences.collectAsStateWithLifecycle()
+
+                LaunchedEffect(homeViewModel) {
+                    appContainer.soundManager.setOnActiveTrackChangedListener { nextIdx ->
+                        if (homeViewModel.preferences.value.effectiveActiveTrackIndex != nextIdx) {
+                            homeViewModel.selectCustomMusicTrack(nextIdx)
+                        }
+                    }
+                }
+
                 LaunchedEffect(
                     prefs.soundEnabled,
                     prefs.musicEnabled,
                     prefs.sfxVolume,
                     prefs.musicVolume,
-                    prefs.customMusicUri
+                    prefs.effectivePlaylist,
+                    prefs.effectiveActiveTrackIndex
                 ) {
                     appContainer.soundManager.soundEnabled = prefs.soundEnabled
                     appContainer.soundManager.sfxVolume = prefs.sfxVolume
                     appContainer.soundManager.musicVolume = prefs.musicVolume
-                    appContainer.soundManager.customMusicUri = prefs.customMusicUri
+                    appContainer.soundManager.setPlaylist(
+                        tracks = prefs.effectivePlaylist.map { MusicTrackEntry(it.uri, it.displayName) },
+                        selectedIndex = prefs.effectiveActiveTrackIndex
+                    )
                     appContainer.soundManager.musicEnabled = prefs.musicEnabled
                 }
 

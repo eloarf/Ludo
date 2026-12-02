@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.game.model.AIDifficulty
 import com.example.game.model.AppBackgroundStyle
@@ -39,6 +40,17 @@ data class ChaosPresetStore(
     val presets: List<ChaosLabPreset> = emptyList()
 )
 
+@JsonClass(generateAdapter = true)
+data class CustomMusicTrack(
+    val uri: String,
+    val displayName: String
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomMusicPlaylistStore(
+    val tracks: List<CustomMusicTrack> = emptyList()
+)
+
 data class UserPreferences(
     val soundEnabled: Boolean = true,
     val musicEnabled: Boolean = false,
@@ -46,6 +58,8 @@ data class UserPreferences(
     val musicVolume: Float = 0.40f,
     val customMusicUri: String? = null,
     val customMusicName: String? = null,
+    val customMusicTracks: List<CustomMusicTrack> = emptyList(),
+    val activeMusicTrackIndex: Int = 0,
     val hapticsEnabled: Boolean = true,
     val animationIntensity: AnimationIntensity = AnimationIntensity.FULL,
     val defaultAiDifficulty: AIDifficulty = AIDifficulty.MEDIUM,
@@ -54,14 +68,35 @@ data class UserPreferences(
     val cosmetics: CosmeticSelection = CosmeticSelection(),
     val savedMatchJson: String? = null,
     val chaosPresets: List<ChaosLabPreset> = listOf(defaultFraolePreset()),
-    val selectedChaosPresetId: String = ChaosLabConfig.DEFAULT_PRESET_ID
+    val selectedChaosPresetId: String = ChaosLabConfig.DEFAULT_PRESET_ID,
+    val seenModeTutorials: Set<String> = emptySet()
 ) {
     val activeChaosConfig: ChaosLabConfig
         get() = chaosPresets.firstOrNull { it.id == selectedChaosPresetId }?.config
             ?: chaosPresets.firstOrNull()?.config
             ?: ChaosLabConfig.fraolesDefault()
 
+    val effectivePlaylist: List<CustomMusicTrack>
+        get() = when {
+            customMusicTracks.isNotEmpty() -> customMusicTracks.take(MAX_CUSTOM_TRACKS)
+            !customMusicUri.isNullOrBlank() -> listOf(
+                CustomMusicTrack(
+                    uri = customMusicUri,
+                    displayName = customMusicName?.takeIf { it.isNotBlank() } ?: "Custom MP3 Track"
+                )
+            )
+            else -> emptyList()
+        }
+
+    val effectiveActiveTrackIndex: Int
+        get() = if (effectivePlaylist.isEmpty()) 0 else activeMusicTrackIndex.coerceIn(0, effectivePlaylist.lastIndex)
+
+    val activeTrack: CustomMusicTrack?
+        get() = effectivePlaylist.getOrNull(effectiveActiveTrackIndex)
+
     companion object {
+        const val MAX_CUSTOM_TRACKS = 5
+
         fun defaultFraolePreset(): ChaosLabPreset = ChaosLabPreset(
             id = ChaosLabConfig.DEFAULT_PRESET_ID,
             name = ChaosLabConfig.DEFAULT_PRESET_NAME,
@@ -75,6 +110,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     private val moshi = Moshi.Builder().build()
     private val presetStoreAdapter = moshi.adapter(ChaosPresetStore::class.java)
+    private val playlistStoreAdapter = moshi.adapter(CustomMusicPlaylistStore::class.java)
 
     private object Keys {
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
@@ -83,6 +119,8 @@ class UserPreferencesRepository(private val context: Context) {
         val MUSIC_VOLUME = floatPreferencesKey("music_volume")
         val CUSTOM_MUSIC_URI = stringPreferencesKey("custom_music_uri")
         val CUSTOM_MUSIC_NAME = stringPreferencesKey("custom_music_name")
+        val CUSTOM_MUSIC_PLAYLIST_JSON = stringPreferencesKey("custom_music_playlist_json")
+        val ACTIVE_MUSIC_TRACK_INDEX = intPreferencesKey("active_music_track_index")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val ANIMATION_INTENSITY = stringPreferencesKey("animation_intensity")
         val DEFAULT_AI_DIFFICULTY = stringPreferencesKey("default_ai_difficulty")
@@ -98,6 +136,7 @@ class UserPreferencesRepository(private val context: Context) {
         val SAVED_MATCH_JSON = stringPreferencesKey("saved_match_json")
         val CHAOS_PRESETS_JSON = stringPreferencesKey("chaos_presets_json")
         val SELECTED_CHAOS_PRESET_ID = stringPreferencesKey("selected_chaos_preset_id")
+        val SEEN_MODE_TUTORIALS = stringSetPreferencesKey("seen_mode_tutorials")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -109,19 +148,41 @@ class UserPreferencesRepository(private val context: Context) {
             ?.takeIf { id -> normalizedPresets.any { it.id == id } }
             ?: ChaosLabConfig.DEFAULT_PRESET_ID
 
+        val legacyUri = prefs[Keys.CUSTOM_MUSIC_URI]?.takeIf { it.isNotBlank() }
+        val legacyName = prefs[Keys.CUSTOM_MUSIC_NAME]?.takeIf { it.isNotBlank() }
+        val storedTracks = prefs[Keys.CUSTOM_MUSIC_PLAYLIST_JSON]?.let { json ->
+            runCatching { playlistStoreAdapter.fromJson(json)?.tracks }.getOrNull()
+        }.orEmpty()
+            .filter { it.uri.isNotBlank() }
+            .take(UserPreferences.MAX_CUSTOM_TRACKS)
+
+        val resolvedTracks = when {
+            storedTracks.isNotEmpty() -> storedTracks
+            legacyUri != null -> listOf(CustomMusicTrack(legacyUri, legacyName ?: "Custom MP3 Track"))
+            else -> emptyList()
+        }
+        val activeIdx = if (resolvedTracks.isEmpty()) {
+            0
+        } else {
+            (prefs[Keys.ACTIVE_MUSIC_TRACK_INDEX] ?: 0).coerceIn(0, resolvedTracks.lastIndex)
+        }
+        val activeTrack = resolvedTracks.getOrNull(activeIdx)
+
         UserPreferences(
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             musicEnabled = prefs[Keys.MUSIC_ENABLED] ?: false,
             sfxVolume = (prefs[Keys.SFX_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.40f).coerceIn(0f, 1f),
-            customMusicUri = prefs[Keys.CUSTOM_MUSIC_URI]?.takeIf { it.isNotBlank() },
-            customMusicName = prefs[Keys.CUSTOM_MUSIC_NAME]?.takeIf { it.isNotBlank() },
+            customMusicUri = activeTrack?.uri ?: legacyUri,
+            customMusicName = activeTrack?.displayName ?: legacyName,
+            customMusicTracks = resolvedTracks,
+            activeMusicTrackIndex = activeIdx,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             animationIntensity = prefs[Keys.ANIMATION_INTENSITY]?.let { runCatching { AnimationIntensity.valueOf(it) }.getOrNull() }
                 ?: AnimationIntensity.FULL,
             defaultAiDifficulty = prefs[Keys.DEFAULT_AI_DIFFICULTY]?.let { runCatching { AIDifficulty.valueOf(it) }.getOrNull() }
                 ?: AIDifficulty.MEDIUM,
-            defaultPlayerCount = prefs[Keys.DEFAULT_PLAYER_COUNT] ?: 4,
+            defaultPlayerCount = (prefs[Keys.DEFAULT_PLAYER_COUNT] ?: 4).coerceIn(2, 6),
             defaultChaosFrequency = prefs[Keys.DEFAULT_CHAOS_FREQ]?.let { runCatching { ChaosFrequency.valueOf(it) }.getOrNull() }
                 ?: ChaosFrequency.MEDIUM,
             cosmetics = CosmeticSelection(
@@ -142,7 +203,8 @@ class UserPreferencesRepository(private val context: Context) {
             ),
             savedMatchJson = prefs[Keys.SAVED_MATCH_JSON],
             chaosPresets = normalizedPresets,
-            selectedChaosPresetId = selectedId
+            selectedChaosPresetId = selectedId,
+            seenModeTutorials = prefs[Keys.SEEN_MODE_TUTORIALS] ?: emptySet()
         )
     }
 
@@ -162,11 +224,76 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
     }
 
+    /**
+     * Adds (or selects if already present) a custom MP3 track up to 5 tracks.
+     * Preserves legacy single-track keys pointing at the active track for compatibility.
+     */
     suspend fun setCustomMusic(uri: String, displayName: String) {
+        addCustomMusicTrack(uri, displayName, replaceLastIfFull = true)
+    }
+
+    suspend fun addCustomMusicTrack(
+        uri: String,
+        displayName: String,
+        replaceLastIfFull: Boolean = false
+    ): Boolean {
         val cleanName = displayName.trim().ifBlank { "Custom MP3 Track" }.take(80)
+        var addedOrSelected = false
         context.dataStore.edit { prefs ->
-            prefs[Keys.CUSTOM_MUSIC_URI] = uri
-            prefs[Keys.CUSTOM_MUSIC_NAME] = cleanName
+            val current = readPlaylistFromPrefs(prefs).toMutableList()
+            val existingIdx = current.indexOfFirst { it.uri == uri }
+            val nextActive: Int
+            if (existingIdx >= 0) {
+                current[existingIdx] = CustomMusicTrack(uri, cleanName)
+                nextActive = existingIdx
+                addedOrSelected = true
+            } else if (current.size < UserPreferences.MAX_CUSTOM_TRACKS) {
+                current += CustomMusicTrack(uri, cleanName)
+                nextActive = current.lastIndex
+                addedOrSelected = true
+            } else if (replaceLastIfFull) {
+                current[current.lastIndex] = CustomMusicTrack(uri, cleanName)
+                nextActive = current.lastIndex
+                addedOrSelected = true
+            } else {
+                return@edit
+            }
+            writePlaylistToPrefs(prefs, current, nextActive)
+        }
+        return addedOrSelected
+    }
+
+    suspend fun removeCustomMusicTrack(index: Int) {
+        context.dataStore.edit { prefs ->
+            val current = readPlaylistFromPrefs(prefs).toMutableList()
+            if (index !in current.indices) return@edit
+            val prevActive = prefs[Keys.ACTIVE_MUSIC_TRACK_INDEX] ?: 0
+            current.removeAt(index)
+            val nextActive = when {
+                current.isEmpty() -> 0
+                index < prevActive -> (prevActive - 1).coerceIn(0, current.lastIndex)
+                else -> prevActive.coerceIn(0, current.lastIndex)
+            }
+            writePlaylistToPrefs(prefs, current, nextActive)
+        }
+    }
+
+    suspend fun selectCustomMusicTrack(index: Int) {
+        context.dataStore.edit { prefs ->
+            val current = readPlaylistFromPrefs(prefs)
+            if (current.isEmpty()) return@edit
+            val clamped = index.coerceIn(0, current.lastIndex)
+            writePlaylistToPrefs(prefs, current, clamped)
+        }
+    }
+
+    suspend fun stepMusicTrack(delta: Int) {
+        context.dataStore.edit { prefs ->
+            val current = readPlaylistFromPrefs(prefs)
+            if (current.isEmpty()) return@edit
+            val curIdx = (prefs[Keys.ACTIVE_MUSIC_TRACK_INDEX] ?: 0).coerceIn(0, current.lastIndex)
+            val nextIdx = ((curIdx + delta) % current.size + current.size) % current.size
+            writePlaylistToPrefs(prefs, current, nextIdx)
         }
     }
 
@@ -174,6 +301,46 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.CUSTOM_MUSIC_URI)
             prefs.remove(Keys.CUSTOM_MUSIC_NAME)
+            prefs.remove(Keys.CUSTOM_MUSIC_PLAYLIST_JSON)
+            prefs.remove(Keys.ACTIVE_MUSIC_TRACK_INDEX)
+        }
+    }
+
+    private fun readPlaylistFromPrefs(prefs: Preferences): List<CustomMusicTrack> {
+        val stored = prefs[Keys.CUSTOM_MUSIC_PLAYLIST_JSON]?.let { json ->
+            runCatching { playlistStoreAdapter.fromJson(json)?.tracks }.getOrNull()
+        }.orEmpty().filter { it.uri.isNotBlank() }.take(UserPreferences.MAX_CUSTOM_TRACKS)
+        if (stored.isNotEmpty()) return stored
+        val legacyUri = prefs[Keys.CUSTOM_MUSIC_URI]?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val legacyName = prefs[Keys.CUSTOM_MUSIC_NAME]?.takeIf { it.isNotBlank() } ?: "Custom MP3 Track"
+        return listOf(CustomMusicTrack(legacyUri, legacyName))
+    }
+
+    private fun writePlaylistToPrefs(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        tracks: List<CustomMusicTrack>,
+        activeIndex: Int
+    ) {
+        val limited = tracks.take(UserPreferences.MAX_CUSTOM_TRACKS)
+        if (limited.isEmpty()) {
+            prefs.remove(Keys.CUSTOM_MUSIC_URI)
+            prefs.remove(Keys.CUSTOM_MUSIC_NAME)
+            prefs.remove(Keys.CUSTOM_MUSIC_PLAYLIST_JSON)
+            prefs.remove(Keys.ACTIVE_MUSIC_TRACK_INDEX)
+        } else {
+            val clamped = activeIndex.coerceIn(0, limited.lastIndex)
+            val active = limited[clamped]
+            prefs[Keys.CUSTOM_MUSIC_PLAYLIST_JSON] = playlistStoreAdapter.toJson(CustomMusicPlaylistStore(limited))
+            prefs[Keys.ACTIVE_MUSIC_TRACK_INDEX] = clamped
+            prefs[Keys.CUSTOM_MUSIC_URI] = active.uri
+            prefs[Keys.CUSTOM_MUSIC_NAME] = active.displayName
+        }
+    }
+
+    suspend fun markModeTutorialSeen(modeName: String) {
+        context.dataStore.edit { prefs ->
+            val updated = (prefs[Keys.SEEN_MODE_TUTORIALS] ?: emptySet()) + modeName
+            prefs[Keys.SEEN_MODE_TUTORIALS] = updated
         }
     }
 
@@ -190,7 +357,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDefaultPlayerCount(count: Int) {
-        context.dataStore.edit { it[Keys.DEFAULT_PLAYER_COUNT] = count.coerceIn(2, 4) }
+        context.dataStore.edit { it[Keys.DEFAULT_PLAYER_COUNT] = count.coerceIn(2, 6) }
     }
 
     suspend fun setDefaultChaosFrequency(freq: ChaosFrequency) {
